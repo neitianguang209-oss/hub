@@ -3,10 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc } from './core.js';
 import { EntameTab, entameExport } from './entame/index.js';
+import { TodoTab, todoExport } from './todo/index.js';
 
 const TABS = [
   { id: 'entame', label: 'エンタメ', icon: '🎬', component: EntameTab, exportData: entameExport, keyCheck: 'entame_api' },
-  // 例: { id: 'todo', label: 'ToDo', icon: '✅', component: TodoTab },
+  { id: 'todo', label: 'ToDo', icon: '✅', component: TodoTab, exportData: todoExport, keyCheck: 'todo_api' },
 ];
 const SKINS = [['', 'オレンジ'], ['mono', 'モノクロ'], ['forest', 'みどり'], ['pink', 'ピンク'], ['navy', 'あお']];
 

@@ -1,11 +1,12 @@
 # ハブ
 
-自分用のハブアプリ(PWA・ビルド不要)。最初のタブは「エンタメ共通知識リスト」。
+自分用のハブアプリ(PWA・ビルド不要)。タブは「エンタメ共通知識リスト」と「ToDo」。
 
 - 公開先: https://neitianguang209-oss.github.io/hub/
 - データの正本: Supabase `gzayrjlhruhvklsidraw` の `entame_works`(作品)・`entame_availability`(配信状況)・`entame_watch_log`(視聴記録)・`entame_availability_history`(配信の変化)
 - 画面の入口: RPC `entame_api(合言葉, load|watch|set_status|pin|save_work|set_availability, 引数)`。表は公開キーから直接は読めない
 - Muse の入口: Edge Function `muse-bridge` の `fn:"entame"` → DB関数 `entame_muse`(正本は `reading-log-app/edge/muse-bridge.ts`)
+- ToDo タブ: 正本は `todo_tasks`(To Doリスト・作りたい/直したい・欲しいもの)。画面の入口は RPC `todo_api(合言葉, list|add|set, 引数)`。Muse は `muse-bridge` の `fn:"todo"`。DB は migration `todo_tasks_base`・`todo_cutover_planA` ほか
 - 構成の決まり: `supabase/`(適用した順のSQL)
 
 ## タブを足す

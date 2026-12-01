@@ -166,3 +166,22 @@ select { appearance: none; -webkit-appearance: none; background-image: linear-gr
   .acts select { grid-column: 1 / -1; }
   .search { grid-template-columns: 1fr; }
 }
+
+/* ---- ToDo */
+.ltabs.three { grid-template-columns: 1fr 1.6fr 1.1fr; }
+.adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 0 12px; }
+.adder-due { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink2); white-space: nowrap; }
+.todo { display: flex; align-items: stretch; background: var(--card); margin: 0 -14px; padding: 0 14px 0 4px; border-bottom: 1px solid var(--line); }
+.todo.done { opacity: 0.62; }
+.todo .check { flex: none; width: 52px; display: grid; place-items: center; }
+.todo .check i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 99px; border: 2px solid var(--ink3); font-style: normal; font-weight: 800; font-size: 14px; }
+.todo.done .check i { background: var(--ok); border-color: var(--ok); color: #fff; }
+.todo-body { flex: 1; min-width: 0; text-align: left; padding: 10px 0; min-height: 56px; }
+.todo-body .tags { margin-top: 4px; align-items: center; }
+.todo-body .fine { display: inline; margin: 0; }
+.tag.who.Claude { background: color-mix(in srgb, #1586cc 18%, var(--card)); color: var(--ink); }
+.tag.who.Muse { background: color-mix(in srgb, #17875f 20%, var(--card)); color: var(--ink); }
+.tag.due-now { background: var(--warn); color: #fff; }
+textarea { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; min-width: 0; outline: none; font-size: 16px; resize: vertical; line-height: 1.5; }
+textarea:focus { border-color: var(--accent); }
+.btn.danger { color: var(--warn); }

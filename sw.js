@@ -1,9 +1,9 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v1';
+const CACHE_NAME = 'hub-v2';
 const APP_SHELL = [
   './', './index.html', './manifest.json', './styles.css',
-  './src/main.js', './src/core.js',
+  './src/main.js', './src/todo/index.js', './src/todo/store.js', './src/core.js',
   './src/entame/index.js', './src/entame/logic.js', './src/entame/store.js', './src/entame/card.js', './src/entame/detail.js', './src/entame/month.js',
   './icons/icon-192.png', './icons/icon-180.png', './icons/favicon-32.png',
 ].map((p) => new URL(p, self.registration.scope).toString());
