@@ -36,6 +36,34 @@ function AvRow({ w, s, label, toast }) {
 
 const EMPTY = { title: '', category: 'movie', region: 'japan', genre: '', priority: 'B', commonness: 1, must_know: false, min_watch_note: '', watch_target: 1, memo: '', title_aliases: [] };
 
+// 見ている・気になる作品を、少ない入力で足す
+export function QuickAdd({ onClose, toast }) {
+  const [f, setF] = useState({ title: '', category: 'reality', region: 'japan', status: 'watching' });
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const sel = (k, o) => html`<select value=${f[k]} onChange=${up(k)}>${Object.entries(o).map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select>`;
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!f.title.trim()) { setMsg('作品名を入れてください'); return; }
+    setBusy(true); setMsg('');
+    try {
+      await store.saveWork({ ...f, title: f.title.trim(), watch_target: 1, min_watch_note: f.category === 'movie' ? 'この1本' : '第1シーズン' });
+      toast({ text: `足しました：${f.title.trim()}` }); onClose();
+    } catch (err) { setMsg(err.message); setBusy(false); }
+  };
+  return html`<${Sheet} title="見ている作品を足す" onClose=${onClose}>
+    <form class="form" onSubmit=${submit}>
+      <label>作品名<input value=${f.title} onChange=${up('title')} autofocus /></label>
+      <div class="two"><label>種類${sel('category', CATS)}</label><label>日本／海外${sel('region', REGIONS)}</label></div>
+      <label>状態${sel('status', { watching: '見ている', unwatched: '気になる（これから）' })}</label>
+      ${msg && html`<p class="warn">${msg}</p>`}
+      <button class="btn primary" disabled=${busy}>足す</button>
+      <p class="fine">優先度や「最低限どこまで見るか」は、足したあとで作品を押すと直せます。</p>
+    </form>
+  <//>`;
+}
+
 export function Detail({ w, log, onClose, toast }) {
   const isNew = !w;
   const base = w || EMPTY;

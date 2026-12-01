@@ -3,7 +3,7 @@ import { daysBetween, monthOf } from '../core.js';
 
 export const SERVICES = [['netflix', 'Netflix'], ['prime', 'Prime'], ['unext', 'U-NEXT'], ['telasa', 'TELASA']];
 export const SVC = Object.fromEntries(SERVICES);
-export const CATS = { movie: '映画', drama: 'ドラマ', anime: 'アニメ' };
+export const CATS = { movie: '映画', drama: 'ドラマ', anime: 'アニメ', reality: '恋リア' };
 export const REGIONS = { japan: '日本', overseas: '海外' };
 export const STATUS = { unwatched: '未視聴', watching: '視聴中', watched: '視聴済' };
 export const STATE = { subscription: '見放題', rental: 'レンタル・購入', none: '配信なし', unknown: '不明' };

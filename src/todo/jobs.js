@@ -1,0 +1,67 @@
+// 就活の締切。正本は就活アプリ。ここで済みにすると、就活アプリと Google ToDo にも反映される
+import React, { useState } from 'react';
+import { html, daysBetween, dateShort, Sheet } from '../core.js';
+import { Icon } from '../icons.js';
+import * as store from './store.js';
+
+const when = (j, t) => {
+  if (!j.due) return '期限なし';
+  const n = daysBetween(t, j.due);
+  const d = n === 0 ? '今日' : n === 1 ? '明日' : dateShort(j.due);
+  return d + (j.time ? ` ${j.time}まで` : '') + (n < 0 ? '　期限切れ' : '');
+};
+
+export function Jobs({ jobs, t, loading, toast }) {
+  const [busy, setBusy] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [f, setF] = useState({ company: '', title: 'ES提出', due: '', time: '' });
+  const [msg, setMsg] = useState('');
+  const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const open = openId && jobs.find((j) => j.id === openId);
+  const late = jobs.filter((j) => j.due && j.due < t);
+  const rest = jobs.filter((j) => !j.due || j.due >= t);
+
+  const done = async (j) => {
+    setBusy(j.id);
+    try {
+      await store.jobDone(j.id);
+      setOpenId(null);
+      toast({ text: `済みにしました：${j.title}`, undo: () => store.jobDone(j.id, true).catch((e) => toast({ text: e.message })) });
+    } catch (e) { toast({ text: e.message }); }
+    setBusy(null);
+  };
+  const add = async (e) => {
+    e.preventDefault();
+    setMsg(''); setBusy('add');
+    try { await store.jobAdd(f); toast({ text: '締切を足しました（就活アプリにも入ります）' }); setF({ company: '', title: 'ES提出', due: '', time: '' }); setAdding(false); } catch (err) { setMsg(err.message); }
+    setBusy(null);
+  };
+  const row = (j) => html`<div class="todo" key=${j.id}>
+    <button class="check" disabled=${busy === j.id} onClick=${() => done(j)} aria-label=${`「${j.title}」を済みにする`}><i></i></button>
+    <button class="todo-body" onClick=${() => setOpenId(j.id)}><span class="ttl">${j.title}</span>
+      <span class="tags"><span class=${'tag' + (j.due && j.due <= t ? ' due-now' : '')}>${when(j, t)}</span></span></button></div>`;
+
+  return html`<div>
+    <button class="btn wide" onClick=${() => setAdding(!adding)}><${Icon} name="plus" size=${16} />締切を足す</button>
+    ${adding && html`<form class="jobform form" onSubmit=${add}>
+      <label>会社名<input value=${f.company} onChange=${up('company')} /></label>
+      <label>内容<input value=${f.title} onChange=${up('title')} /></label>
+      <div class="two"><label>締切日<input type="date" value=${f.due} onChange=${up('due')} /></label><label>時刻(分かれば)<input type="time" value=${f.time} onChange=${up('time')} /></label></div>
+      ${msg && html`<p class="warn">${msg}</p>`}
+      <button class="btn primary" disabled=${busy === 'add'}>足す</button></form>`}
+    ${rest.map(row)}
+    ${!rest.length && html`<p class="empty">${loading && !jobs.length ? '読み込み中…' : '残っている締切はありません。'}</p>`}
+    ${late.length > 0 && html`<details class="hidden-list"><summary>期限を過ぎたもの（${late.length}）</summary>${late.map(row)}</details>`}
+    <p class="fine"><a class="link" href="https://neitianguang209-oss.github.io/shukatsu-app/" target="_blank" rel="noopener">就活アプリを開く</a></p>
+    ${open && html`<${Sheet} title=${open.title} onClose=${() => setOpenId(null)}>
+      <div class="form">
+        <p>${when(open, t)}</p>
+        ${open.mypage_id && html`<p>ID：${open.mypage_id}　<button class="link" onClick=${() => navigator.clipboard?.writeText(open.mypage_id).then(() => toast({ text: 'IDをコピーしました' }))}>コピー</button></p>`}
+        ${open.url && html`<a class="btn" href=${open.url} target="_blank" rel="noopener noreferrer">マイページを開く</a>`}
+        ${open.notes && html`<p class="muted pre">${open.notes}</p>`}
+        <p class="fine">${open.source}の記録</p>
+        <button class="btn primary" disabled=${busy === open.id} onClick=${() => done(open)}>済みにする</button>
+      </div><//>`}
+  </div>`;
+}

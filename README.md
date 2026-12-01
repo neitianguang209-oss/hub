@@ -7,6 +7,7 @@
 - 画面の入口: RPC `entame_api(合言葉, load|watch|set_status|pin|save_work|set_availability, 引数)`。表は公開キーから直接は読めない
 - Muse の入口: Edge Function `muse-bridge` の `fn:"entame"` → DB関数 `entame_muse`(正本は `reading-log-app/edge/muse-bridge.ts`)
 - ToDo タブ: 正本は `todo_tasks`(To Doリスト・作りたい/直したい・欲しいもの)。画面の入口は RPC `todo_api(合言葉, list|add|set, 引数)`。Muse は `muse-bridge` の `fn:"todo"`。DB は migration `todo_tasks_base`・`todo_cutover_planA` ほか
+- ToDo タブのリスト: To Doリスト・掃除(くり返しは `todo_tasks.repeat_every/unit`、完了で次の回ができる)・作りたい/直したい・欲しいもの。就活は `todo_api` の `shukatsu`/`shukatsu_done`/`shukatsu_add`(正本は就活アプリ)
 - 構成の決まり: `supabase/`(適用した順のSQL)
 
 ## タブを足す

@@ -2,16 +2,16 @@
 import { rpc, lsSet, lsJson } from '../core.js';
 
 const CACHE = 'hub:todo';
-let state = { tasks: [], syncedAt: null, loading: false, error: '', ...lsJson(CACHE, {}) };
+let state = { tasks: [], jobs: [], syncedAt: null, loading: false, error: '', ...lsJson(CACHE, {}) };
 const subs = new Set();
 const set = (patch) => {
   state = { ...state, ...patch };
-  if ('tasks' in patch) lsSet(CACHE, JSON.stringify({ tasks: state.tasks, syncedAt: state.syncedAt }));
+  if ('tasks' in patch || 'jobs' in patch) lsSet(CACHE, JSON.stringify({ tasks: state.tasks, jobs: state.jobs, syncedAt: state.syncedAt }));
   subs.forEach((f) => f(state));
 };
 export const getState = () => state;
 export const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
-export const exportData = () => ({ tasks: state.tasks, syncedAt: state.syncedAt });
+export const exportData = () => ({ tasks: state.tasks, jobs: state.jobs, syncedAt: state.syncedAt });
 
 let writes = 0;
 export async function load() {
@@ -21,12 +21,13 @@ export async function load() {
   try {
     const open = await rpc('todo_api', 'list', { status: 'open' });
     const done = await rpc('todo_api', 'list', { status: 'done' });
+    const jobs = await rpc('todo_api', 'shukatsu');
     // 読み込み中に書き込みがあったら、古い中身で上書きしない
     if (at !== writes) { set({ loading: false }); load(); return; }
     const tasks = [...open.tasks, ...done.tasks];
     // サーバーが空なのに端末に控えがあるときは消さない
     if (!tasks.length && state.tasks.length) set({ loading: false, error: 'サーバーの一覧が空でした。端末の控えを表示しています。' });
-    else set({ tasks, syncedAt: new Date().toISOString(), loading: false, error: '' });
+    else set({ tasks, jobs: jobs.items, syncedAt: new Date().toISOString(), loading: false, error: '' });
   } catch (e) {
     set({ loading: false, error: e.message });
   }
@@ -38,10 +39,25 @@ const put = (task) => {
   set({ tasks: [task, ...rest], error: '' });
 };
 
+// くり返すものは完了すると次の回ができるので、読み直す
 export async function change(id, fields) {
+  const before = state.tasks.find((x) => x.id === id);
   const d = await rpc('todo_api', 'set', { id, ...fields });
   put(d.task);
+  if (before?.repeat_every && fields.status) await load();
   return d.task;
+}
+
+/* 就活の締切(正本は就活アプリ) */
+export async function jobDone(id, undo = false) {
+  const d = await rpc('todo_api', 'shukatsu_done', { id, undo });
+  writes += 1;
+  set({ jobs: d.items, error: '' });
+}
+export async function jobAdd(fields) {
+  const d = await rpc('todo_api', 'shukatsu_add', fields);
+  writes += 1;
+  set({ jobs: d.items, error: '' });
 }
 
 // 返り値: { task, dup } か { similar, task }

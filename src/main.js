@@ -15,6 +15,17 @@ const SKINS = [['', 'えんじ'], ['orange', 'オレンジ'], ['forest', 'みど
 takeKeyFromUrl();
 document.documentElement.dataset.skin = lsGet('hub:skin') || '';
 
+// 明るさ: 指定がなければ端末の設定に合わせる
+const THEMES = [['', '端末に合わせる'], ['light', 'ライト'], ['dark', 'ダーク']];
+function applyTheme(v) {
+  document.documentElement.dataset.theme = v;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const dark = v ? v === 'dark' : m.media.includes('dark');
+    m.content = dark ? '#141210' : '#f4f1ea';
+  });
+}
+applyTheme(lsGet('hub:theme') || '');
+
 const parse = () => {
   const [tab, page] = location.hash.replace(/^#\/?/, '').split('/');
   if (tab === 'settings') return { tab: 'settings' };
@@ -49,6 +60,8 @@ function KeyGate({ onDone }) {
 function Settings({ onKey }) {
   const [skin, setSkin] = useState(lsGet('hub:skin') || '');
   const pick = (s) => { setSkin(s); lsSet('hub:skin', s || null); document.documentElement.dataset.skin = s; };
+  const [theme, setTheme] = useState(lsGet('hub:theme') || '');
+  const pickTheme = (v) => { setTheme(v); lsSet('hub:theme', v || null); applyTheme(v); };
   const download = () => {
     const data = Object.fromEntries(TABS.map((t) => [t.id, t.exportData?.() ?? null]));
     const a = document.createElement('a');
@@ -59,6 +72,7 @@ function Settings({ onKey }) {
   };
   return html`<div class="page">
     <header class="top"><a class="back" href="#/entame">‹ 戻る</a><h1>設定</h1><span class="bar-r"></span></header>
+    <section class="card"><h3>明るさ</h3><div class="chips">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
     <section class="card"><h3>色</h3><div class="chips">${SKINS.map(([s, l]) => html`<button key=${s} class=${'chip' + (skin === s ? ' on' : '')} onClick=${() => pick(s)}>${l}</button>`)}</div></section>
     <section class="card"><h3>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
     <section class="card"><h3>合言葉</h3><p class="muted">${getKey() ? 'この端末に保存されています。' : 'まだ入っていません。'}</p>

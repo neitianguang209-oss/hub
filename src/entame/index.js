@@ -8,7 +8,7 @@ import {
 import * as store from './store.js';
 import { Card, Pri } from './card.js';
 import { Icon } from '../icons.js';
-import { Detail } from './detail.js';
+import { Detail, QuickAdd } from './detail.js';
 import { Month } from './month.js';
 
 export const entameExport = store.exportData;
@@ -65,6 +65,31 @@ function Progress({ works, log, t }) {
   </section>`;
 }
 
+// 今週の話題(Museの週報で入る)と、自分が見ている・気になる作品
+function Mine({ works, t, onOpen, onAdd, toast }) {
+  const [busy, setBusy] = useState(null);
+  const week = works.filter((w) => !w.hidden && w.is_trending && daysBetween(w.trending_last_on || w.trending_since || '2000-01-01', t) <= 7);
+  const mine = works.filter((w) => !w.hidden && w.status !== 'watched' && (w.status === 'watching' || w.own))
+    .sort((a, b) => (b.status === 'watching') - (a.status === 'watching') || String(b.updated_at).localeCompare(String(a.updated_at)));
+  const plus = async (w) => {
+    setBusy(w.id);
+    try {
+      await store.watch(w.id, 1);
+      toast({ text: `「${w.title}」を記録しました`, undo: () => store.watch(w.id, -1).catch((e) => toast({ text: e.message })) });
+    } catch (e) { toast({ text: `保存できませんでした：${e.message}` }); }
+    setBusy(null);
+  };
+  const row = (w, sub, act) => html`<div class="row" key=${w.id}><${Pri} p=${w.priority} />
+    <button class="grow left" onClick=${() => onOpen(w.id)}><span class="ttl">${w.title}</span><span class="fine">${sub}</span></button>${act}</div>`;
+  return html`
+    <section class="card"><h3>今週の話題</h3>
+      ${week.length ? week.map((w) => row(w, w.trending_note || CATS[w.category])) : html`<p class="muted">今週の分はまだありません。月曜のMuseの週報で入ります。</p>`}</section>
+    <section class="card"><h3>見ている・気になる</h3>
+      ${mine.map((w) => row(w, `${CATS[w.category]}　${w.status === 'watching' ? '見ている' : '気になる'}　${w.watched_count} / ${w.watch_target}`,
+        html`<button class="btn small" disabled=${busy === w.id} onClick=${() => plus(w)}>＋1</button>`))}
+      <button class="btn wide" onClick=${onAdd}><${Icon} name="plus" size=${16} />見ている作品を足す</button></section>`;
+}
+
 function Chips({ label, value, options, onChange, all = 'すべて' }) {
   return html`<div class="chips" role="group" aria-label=${label}>
     <button class=${'chip' + (!value ? ' on' : '')} onClick=${() => onChange('')}>${all}</button>
@@ -116,7 +141,7 @@ function List({ works, t, onOpen, onAdd, toast }) {
     ${list.slice(0, limit).map((w) => html`<${Card} key=${w.id} w=${w} t=${t} onOpen=${onOpen} toast=${toast} />`)}
     ${list.length === 0 && html`<p class="empty">${tab === 'trending' && !filtering ? '今話題の作品はまだありません。Museの週報で入ります。' : `${flt.service ? SVC[flt.service] + 'で' : ''}当てはまる作品はありません。`}</p>`}
     ${list.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 40)}>もっと見る（残り${list.length - limit}件）</button>`}
-    <button class="btn wide" onClick=${onAdd}>＋ 作品を足す</button>
+    <button class="btn wide" onClick=${onAdd}><${Icon} name="plus" size=${16} />作品を足す</button>
     ${hidden.length > 0 && html`<details class="hidden-list"><summary>外した作品（${hidden.length}）</summary>${hidden.map((w) => html`<button class="row" key=${w.id} onClick=${() => onOpen(w.id)}><span class="grow">${w.title}</span><span class="chev">›</span></button>`)}</details>`}
   </section>`;
 }
@@ -146,6 +171,7 @@ export function EntameTab({ page }) {
       : page === 'month' ? html`<${Month} works=${visible} log=${s.log} history=${s.history} picks=${picks} ...${props} />`
       : html`
       <${Banner} works=${works} t=${t} onOpen=${setOpenId} />
+      <${Mine} works=${works} onAdd=${() => setOpenId('new')} ...${props} />
       <h2 class="grp">今月見るべき5作品</h2>
       ${picks.map((p) => html`<${Card} key=${p.w.id} w=${p.w} reason=${p.reason} ...${props} />`)}
       ${!picks.length && html`<p class="empty">今月の候補はありません。</p>`}
@@ -156,7 +182,8 @@ export function EntameTab({ page }) {
       <${Progress} works=${works} log=${s.log} t=${t} />
       <h2 class="grp">作品一覧</h2>
       <${List} works=${works} ...${props} onAdd=${() => setOpenId('new')} />`}
-    ${(open || openId === 'new') && html`<${Detail} key=${openId} w=${open} log=${s.log} onClose=${() => setOpenId(null)} toast=${setToast} />`}
+    ${open && html`<${Detail} key=${openId} w=${open} log=${s.log} onClose=${() => setOpenId(null)} toast=${setToast} />`}
+    ${openId === 'new' && html`<${QuickAdd} onClose=${() => setOpenId(null)} toast=${setToast} />`}
     ${toastMsg && html`<div class="toast" role="status"><span>${toastMsg.text}</span>${toastMsg.undo && html`<button onClick=${() => { const u = toastMsg.undo; setToast(null); u(); }}>取り消し</button>`}</div>`}
   </div>`;
 }
