@@ -2,14 +2,15 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc } from './core.js';
+import { Icon } from './icons.js';
 import { EntameTab, entameExport } from './entame/index.js';
 import { TodoTab, todoExport } from './todo/index.js';
 
 const TABS = [
-  { id: 'entame', label: 'エンタメ', icon: '🎬', component: EntameTab, exportData: entameExport, keyCheck: 'entame_api' },
-  { id: 'todo', label: 'ToDo', icon: '✅', component: TodoTab, exportData: todoExport, keyCheck: 'todo_api' },
+  { id: 'entame', label: 'エンタメ', icon: 'film', component: EntameTab, exportData: entameExport, keyCheck: 'entame_api' },
+  { id: 'todo', label: 'ToDo', icon: 'check', component: TodoTab, exportData: todoExport, keyCheck: 'todo_api' },
 ];
-const SKINS = [['', 'オレンジ'], ['mono', 'モノクロ'], ['forest', 'みどり'], ['pink', 'ピンク'], ['navy', 'あお']];
+const SKINS = [['', 'えんじ'], ['orange', 'オレンジ'], ['forest', 'みどり'], ['navy', 'こん'], ['mono', 'すみ']];
 
 takeKeyFromUrl();
 document.documentElement.dataset.skin = lsGet('hub:skin') || '';
@@ -17,7 +18,9 @@ document.documentElement.dataset.skin = lsGet('hub:skin') || '';
 const parse = () => {
   const [tab, page] = location.hash.replace(/^#\/?/, '').split('/');
   if (tab === 'settings') return { tab: 'settings' };
-  return { tab: TABS.some((t) => t.id === tab) ? tab : TABS[0].id, page: page || '' };
+  // タブの指定なしで開いたとき(ホーム画面のアイコン)は、最後に見ていたタブ
+  const want = tab || lsGet('hub:tab');
+  return { tab: TABS.some((t) => t.id === want) ? want : TABS[0].id, page: page || '' };
 };
 
 function KeyGate({ onDone }) {
@@ -72,6 +75,7 @@ function App() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const tab = TABS.find((t) => t.id === route.tab);
+  useEffect(() => { if (tab) lsSet('hub:tab', tab.id); }, [tab]);
   return html`<div class="shell">
     <main class="main">
       ${!hasKey ? html`<${KeyGate} onDone=${() => setHasKey(true)} />`
@@ -80,8 +84,8 @@ function App() {
       <div class="bottom-space"></div>
     </main>
     <nav class="tabbar">
-      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${route.tab === t.id ? 'on' : ''}><span>${t.icon}</span>${t.label}</a>`)}
-      <a href="#/settings" class=${route.tab === 'settings' ? 'on' : ''}><span>⚙️</span>設定</a>
+      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${route.tab === t.id ? 'on' : ''}><${Icon} name=${t.icon} />${t.label}</a>`)}
+      <a href="#/settings" class=${route.tab === 'settings' ? 'on' : ''}><${Icon} name="gear" />設定</a>
     </nav>
   </div>`;
 }

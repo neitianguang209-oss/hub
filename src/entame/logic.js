@@ -5,11 +5,8 @@ export const SERVICES = [['netflix', 'Netflix'], ['prime', 'Prime'], ['unext', '
 export const SVC = Object.fromEntries(SERVICES);
 export const CATS = { movie: '映画', drama: 'ドラマ', anime: 'アニメ' };
 export const REGIONS = { japan: '日本', overseas: '海外' };
-export const FLAG = { japan: '🇯🇵', overseas: '🌍' };
-export const PRI = { S: '🔴', A: '🟠', B: '🟡' };
 export const STATUS = { unwatched: '未視聴', watching: '視聴中', watched: '視聴済' };
 export const STATE = { subscription: '見放題', rental: 'レンタル・購入', none: '配信なし', unknown: '不明' };
-export const STATE_MARK = { subscription: '🟢', rental: '🟡', none: '⚪', unknown: '？' };
 
 export const UNEXT_LIMIT = '2026-12-25';
 export const ALERT_DAYS = 30;

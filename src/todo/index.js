@@ -1,6 +1,7 @@
 // ToDo タブ(To Doリスト・作りたい/直したい・欲しいもの)
 import React, { useEffect, useState } from 'react';
 import { html, today, daysBetween, dateShort, lsGet, lsSet, Sheet } from '../core.js';
+import { Icon } from '../icons.js';
 import * as store from './store.js';
 
 export const todoExport = store.exportData;
@@ -142,8 +143,8 @@ export function TodoTab() {
   };
 
   return html`<div class="page">
-    <header class="top"><span class="bar-l"></span><h1>✅ ToDo</h1>
-      <button class=${'reload' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す">↻</button></header>
+    <header class="top"><span class="bar-l"></span><h1>ToDo</h1>
+      <button class=${'reload' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
     ${s.error && html`<p class="notice">${s.error}${s.syncedAt ? `（${dateShort(s.syncedAt.slice(0, 10))}の控えを表示中）` : ''}${s.error === '合言葉がちがいます' ? html` <a class="link" href="#/settings">設定で入れ直す</a>` : ''}</p>`}
     <div class="ltabs three" role="tablist">${LISTS.map(([id, l]) => html`<button key=${id} role="tab" aria-selected=${list === id} class=${list === id ? 'on' : ''} onClick=${() => setList(id)}>${l}<small class="num">${count(id)}</small></button>`)}</div>
     <div class="chips" role="group" aria-label="担当">

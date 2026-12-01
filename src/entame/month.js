@@ -1,7 +1,7 @@
 // 「今月の更新」(月初に見るページ)
 import { html, monthOf, addMonth, dateShort, dateJa } from '../core.js';
-import { SVC, PRI, isSub, alerts, watchedIn, byImportance, MONTHLY_TARGET } from './logic.js';
-import { Card } from './card.js';
+import { SVC, isSub, alerts, watchedIn, byImportance, MONTHLY_TARGET } from './logic.js';
+import { Card, Pri } from './card.js';
 
 const important = (w) => w.priority !== 'B' || w.must_know;
 
@@ -24,7 +24,7 @@ export function Month({ works, log, history, picks, t, onOpen, toast }) {
   const s = works.filter((w) => w.priority === 'S');
   const sDone = s.filter((w) => w.status === 'watched');
   const sLast = sDone.filter((w) => w.watched_at && monthOf(w.watched_at) === last && log.some((l) => l.work_id === w.id && l.counts_for_pace));
-  const row = (key, w, sub) => html`<button class="row" key=${key} onClick=${() => onOpen(w.id)}><b class=${'pri ' + w.priority}>${PRI[w.priority]}${w.priority}</b>
+  const row = (key, w, sub) => html`<button class="row" key=${key} onClick=${() => onOpen(w.id)}><${Pri} p=${w.priority} />
     <span class="grow"><span class="ttl">${w.title}</span><span class="fine">${sub}</span></span><span class="chev">›</span></button>`;
   const sec = (title, items, empty) => html`<section class="card"><h3>${title}</h3>${items.length ? items : html`<p class="muted">${empty}</p>`}</section>`;
   return html`<div>
