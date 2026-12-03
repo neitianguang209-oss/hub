@@ -1,6 +1,6 @@
 # ハブ
 
-自分用のハブアプリ(PWA・ビルド不要)。タブは「エンタメ共通知識リスト」と「ToDo」。
+自分用のハブアプリ(PWA・ビルド不要)。下のタブは ToDo → エンタメ → 健康 → 設定(v5、2026-12-03)。
 
 - 公開先: https://neitianguang209-oss.github.io/hub/
 - データの正本: Supabase `gzayrjlhruhvklsidraw` の `entame_works`(作品)・`entame_availability`(配信状況)・`entame_watch_log`(視聴記録)・`entame_availability_history`(配信の変化)
@@ -8,6 +8,14 @@
 - Muse の入口: Edge Function `muse-bridge` の `fn:"entame"` → DB関数 `entame_muse`(正本は `reading-log-app/edge/muse-bridge.ts`)
 - ToDo タブ: 正本は `todo_tasks`(To Doリスト・作りたい/直したい・欲しいもの)。画面の入口は RPC `todo_api(合言葉, list|add|set, 引数)`。Muse は `muse-bridge` の `fn:"todo"`。DB は migration `todo_tasks_base`・`todo_cutover_planA` ほか
 - ToDo タブのリスト: To Doリスト・掃除(くり返しは `todo_tasks.repeat_every/unit`、完了で次の回ができる)・作りたい/直したい・欲しいもの。就活は `todo_api` の `shukatsu`/`shukatsu_done`/`shukatsu_add`(正本は就活アプリ)
+- v5 で増えたもの(`supabase/05_hub_v5.sql`):
+  - `entame_works` に `poster_url`・`rating`(1〜5)・`comment`・`week_of`(今週見よう)。種類 `other`(恋リアは other＋ジャンル恋リアリティ)
+  - `entame_service_plan`: 本人の契約期限(U-NEXT 無料期間 12/25 など)。「急ぎ」は契約期限と `ends_on` の近い順
+  - `entame_api` に `rate`・`week`・`poster`・`plan`。`entame_muse` に `pin`(今月の5作品)・`ends`(配信終了日、https の出典必須)。元の関数は `*_core`
+  - ToDo のリストに 食材・日用品
+  - 健康 `hub_health`、通知の登録 `hub_push_subs`。画面の入口は RPC `hub_api(合言葉, health|health_set|push_sub|push_unsub, 引数)`
+  - 通知: pg_cron `hub-push-morning`(毎朝 7:30)→ Edge Function `hub-push`(web-push)。VAPID の秘密鍵と呼び出し用の合言葉は Vault(`hub_vapid_private`・`hub_push_cron`)。公開鍵は `src/notify.js`
+- ポスター: `tools/find-posters.py`(Wikipedia の画像。外れたものは手で消した)。画面の「画像を探す」でも取れる
 - 構成の決まり: `supabase/`(適用した順のSQL)
 
 ## タブを足す
