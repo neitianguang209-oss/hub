@@ -3,9 +3,10 @@ import { daysBetween, monthOf } from '../core.js';
 
 export const SERVICES = [['netflix', 'Netflix'], ['prime', 'Prime'], ['unext', 'U-NEXT'], ['telasa', 'TELASA']];
 export const SVC = Object.fromEntries(SERVICES);
-export const CATS = { movie: '映画', drama: 'ドラマ', anime: 'アニメ', reality: '恋リア' };
+export const CATS = { movie: '映画', drama: 'ドラマ', anime: 'アニメ', other: 'その他' };
+export const catOf = (w) => (w.category === 'reality' ? 'other' : w.category);
 export const REGIONS = { japan: '日本', overseas: '海外' };
-export const STATUS = { unwatched: '未視聴', watching: '視聴中', watched: '視聴済' };
+export const STATUS = { unwatched: 'まだ', watching: '視聴中', watched: '見た' };
 export const STATE = { subscription: '見放題', rental: 'レンタル・購入', none: '配信なし', unknown: '不明' };
 
 export const UNEXT_LIMIT = '2026-12-25';
@@ -67,5 +68,56 @@ export const watchedIn = (log, ym) => Math.max(0, log.filter((l) => l.counts_for
 export const needsCheck = (w, t) => Object.values(w.availability || {}).some((a) => a.checked_at
   && (daysBetween(a.checked_at, t) >= STALE_DAYS || (a.state === 'subscription' && a.ends_on && a.ends_on < t)));
 
-export const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s・、。,.!?'"“”:;&/\-‐—–~〜×☆★【】「」『』()[\]]/g, '');
-export const matches = (w, q) => !q || [w.title, w.series_group, ...(w.title_aliases || [])].some((s) => norm(s).includes(norm(q)));
+// ひらがな・カタカナ・全角半角・記号の違いを気にせず探す
+export const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・、。,.!?'"“”:;&/\-‐—–~〜×☆★【】「」『』()[\]]/g, '');
+export const matches = (w, q) => !q || [w.title, w.series_group, w.genre, ...(w.title_aliases || [])].some((s) => norm(s).includes(norm(q)));
+// 検索の並び: 名前が前から合うもの → 含むもの
+export const matchScore = (w, q) => {
+  const k = norm(q);
+  const names = [w.title, ...(w.title_aliases || [])].map(norm);
+  if (names.some((n) => n === k)) return 0;
+  if (names.some((n) => n.startsWith(k))) return 1;
+  if (names.some((n) => n.includes(k))) return 2;
+  return 3;
+};
+
+// 急ぎ: 見放題で見られる場所がすべて期限つき(作品の終了日か、自分の契約の期限)で、30日以内に終わるもの
+export function urgent(works, plans, t, days = ALERT_DAYS) {
+  const planEnd = Object.fromEntries((plans || []).filter((p) => p.until && p.until >= t).map((p) => [p.service, p.until]));
+  const out = [];
+  for (const w of works || []) {
+    if (w.hidden || w.status === 'watched') continue;
+    const subs = SERVICES.map(([s]) => s).filter((s) => isSub(w, s, t));
+    if (!subs.length) continue;
+    const ends = subs.map((s) => {
+      const e = [av(w, s).ends_on, planEnd[s]].filter(Boolean).sort()[0];
+      return { s, e, why: e && e === av(w, s).ends_on ? '配信終了' : '契約の期限' };
+    });
+    if (ends.some((x) => !x.e)) continue;
+    const last = ends.sort((a, b) => b.e.localeCompare(a.e))[0];
+    if (daysBetween(t, last.e) <= days) out.push({ w, until: last.e, service: last.s, why: last.why });
+  }
+  return out.sort((a, b) => a.until.localeCompare(b.until) || byImportance(t)(a.w, b.w));
+}
+
+// おすすめ: 今月見るに固定・今話題・Sランク・今月の5作品
+export const isRec = (w, t, pickIds) => w.status !== 'watched' && (w.pinned_month === monthOf(t) || w.is_trending || w.priority === 'S' || pickIds?.has(w.id));
+
+// シリーズの進み具合
+export function seriesProgress(works) {
+  const m = new Map();
+  for (const w of works) {
+    if (w.hidden || !w.series_group) continue;
+    const x = m.get(w.series_group) || { name: w.series_group, n: 0, d: 0, works: [] };
+    x.d += 1; if (w.status === 'watched') x.n += 1; x.works.push(w);
+    m.set(w.series_group, x);
+  }
+  return [...m.values()].sort((a, b) => (b.n > 0) - (a.n > 0) || b.d - a.d || a.name.localeCompare(b.name, 'ja'));
+}
+// シリーズで次に見る作品(公開順)
+export const nextInSeries = (works, w) => (!w.series_group ? null : works
+  .filter((x) => !x.hidden && x.id !== w.id && x.series_group === w.series_group && x.status !== 'watched')
+  .sort((a, b) => (a.release_year || 9999) - (b.release_year || 9999) || a.title.localeCompare(b.title, 'ja'))[0] || null);
+
+// ジャンルの札(「SF・アクション」は SF と アクション に分ける)
+export const genresOf = (w) => String(w.genre || '').split(/[・/／]/).map((g) => g.trim()).filter(Boolean);

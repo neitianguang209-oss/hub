@@ -10,6 +10,12 @@ const P = {
   pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
   plus: 'M12 5v14M5 12h14',
   right: 'M9 5l7 7-7 7',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20',
+  copy: 'M9 9h10v11H9zM5 15V4h10',
+  cal: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5h4',
+  cart: 'M3 4h2.5l2.2 11h10.6l2-8H7M9.5 19.5a1 1 0 1 0 0 .1M17 19.5a1 1 0 1 0 0 .1',
 };
 
-export const Icon = ({ name, size = 22 }) => html`<svg class="ic" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d=${P[name]} /></svg>`;
+export const Icon = ({ name, size = 22 }) => html`<svg class="ic" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${P[name]} /></svg>`;

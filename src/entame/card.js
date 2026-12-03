@@ -1,68 +1,111 @@
-// 作品カードと「＋1本見た」などの操作
+// 作品の行・ポスター・「見た」の流れ(見た → ★ → シリーズの次作)
 import React, { useState } from 'react';
-import { html, dateJa, monthOf } from '../core.js';
-import { Icon } from '../icons.js';
-import { SERVICES, SVC, CATS, REGIONS, STATUS, STATE, av, endings, needsCheck } from './logic.js';
+import { html, Sheet, dateShort, daysBetween, monthOf, weekStart } from '../core.js';
+import { SERVICES, SVC, CATS, catOf, av, isSub, nextInSeries } from './logic.js';
 import * as store from './store.js';
 
-export const Pri = ({ p }) => html`<b class=${'pri ' + p} aria-label=${'優先度' + p}>${p}</b>`;
+export function Poster({ w, cls = '' }) {
+  const [bad, setBad] = useState(false);
+  return html`<span class=${'poster ' + cls} aria-hidden="true">${w.poster_url && !bad
+    ? html`<img src=${w.poster_url} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${() => setBad(true)} />`
+    : w.title.slice(0, 8)}</span>`;
+}
 
-// 配信は「見放題・レンタル」を札で見せ、なし・不明は小さくまとめる
-export function Services({ w, t }) {
-  const rows = SERVICES.map(([s, l]) => {
-    const a = av(w, s);
-    const old = a.state === 'subscription' && a.ends_on && a.ends_on < t;
-    return { s, l, state: old ? 'unknown' : a.state, note: a.scope_note };
-  });
-  const has = rows.filter((r) => r.state === 'subscription' || r.state === 'rental')
-    .sort((a, b) => (a.state === 'rental') - (b.state === 'rental'));
-  const rest = ['none', 'unknown'].map((k) => [k, rows.filter((r) => r.state === k).map((r) => r.l)]).filter(([, a]) => a.length);
-  return html`<div class="svcs">
-    ${has.map((r) => html`<span key=${r.s} class=${'svc ' + r.state}>${r.l}<small>${r.state === 'rental' ? 'レンタル' : '見放題'}${r.note ? '※' : ''}</small></span>`)}
-    ${rest.map(([k, a]) => html`<span key=${k} class="svc-rest">${STATE[k]}：${a.join('・')}</span>`)}
+export const Stars = ({ n }) => (n ? html`<span class="stars" aria-label=${`★${n}`}>${'★'.repeat(n)}</span>` : null);
+
+// 見放題で見られるところ(色つきの札)。レンタルは薄く
+export function SvcTags({ w, t, rental = false }) {
+  return SERVICES.filter(([s]) => isSub(w, s, t) || (rental && av(w, s).state === 'rental'))
+    .map(([s, l]) => html`<span key=${s} class=${'tag c svc ' + s + (isSub(w, s, t) ? '' : ' rental')}>${l}${isSub(w, s, t) ? '' : ' レンタル'}</span>`);
+}
+
+export function untilTag(u, t) {
+  if (!u) return null;
+  const n = daysBetween(t, u.until);
+  const cls = n <= 0 ? 'today' : n <= 3 ? 'tmr' : n <= 7 ? 'week' : 'later';
+  return html`<span class=${'tag solid due ' + cls}>${dateShort(u.until)}まで${n <= 7 ? `・あと${n}日` : ''}</span>`;
+}
+
+export function WorkRow({ w, t, onOpen, onSeen, sub, urg, rec }) {
+  const done = w.status === 'watched';
+  return html`<div class=${'work' + (done ? ' done' : '')}>
+    <button class="work-main" style=${{ display: 'flex', gap: '12px' }} onClick=${() => onOpen(w.id)}>
+      <${Poster} w=${w} />
+      <span class="grow">
+        <span class="ttl">${w.title}</span>
+        <span class="meta">${CATS[catOf(w)]}${w.genre ? `・${w.genre}` : ''}${w.release_year ? `・${w.release_year}` : ''}${w.watch_target > 1 ? `・${w.watched_count}/${w.watch_target}` : ''}</span>
+        <span class="tags">
+          ${w.status === 'watching' && html`<span class="tag solid" style=${{ '--c': 'var(--tc)' }}>視聴中</span>`}
+          ${rec && !done && w.status !== 'watching' && html`<span class="tag tc">おすすめ</span>`}
+          ${w.is_trending && html`<span class="tag c" style=${{ '--c': 'var(--d-today)' }}>今話題</span>`}
+          ${urgentTagOrNull(urg, t)}
+          <${SvcTags} w=${w} t=${t} />
+          <${Stars} n=${w.rating} />
+          ${sub && html`<span class="fine">${sub}</span>`}
+        </span>
+      </span>
+    </button>
+    <div class="work-side">
+      <button class=${'seen' + (done ? ' done' : '')} onClick=${() => onSeen(w)} aria-label=${done ? `「${w.title}」の★を付ける` : `「${w.title}」を見た`}>${done ? '見た✓' : w.watch_target > 1 ? '＋1' : '見た'}</button>
+    </div>
   </div>`;
 }
+const urgentTagOrNull = (u, t) => (u ? untilTag(u, t) : null);
 
-export function Card({ w, t, reason, onOpen, toast }) {
-  const [busy, setBusy] = useState(false);
-  const run = async (f) => {
-    setBusy(true);
-    try { await f(); } catch (e) { toast({ text: `保存できませんでした：${e.message}` }); }
-    setBusy(false);
+// 見た → ★と一言 → シリーズの次作、を1つの流れで
+export function useSeenFlow(works, t, toast) {
+  const [rateId, setRateId] = useState(null);
+  const seen = async (w) => {
+    if (w.status === 'watched') { setRateId(w.id); return; }
+    try {
+      const left = w.watch_target - w.watched_count;
+      if (left > 1) {
+        const next = await store.watch(w.id, 1);
+        toast({ text: `「${w.title}」${next.watched_count}/${next.watch_target}を記録しました`, undo: () => store.watch(w.id, -1).catch((e) => toast({ text: e.message })) });
+        return;
+      }
+      await store.watch(w.id, 1);
+      setRateId(w.id);
+    } catch (e) { toast({ text: `保存できませんでした：${e.message}` }); }
   };
-  const plus = () => run(async () => {
-    const next = await store.watch(w.id, 1);
-    toast({
-      text: next.status === 'watched' ? `「${w.title}」を視聴済にしました` : `「${w.title}」を記録しました（${next.watched_count}/${next.watch_target}）`,
-      undo: () => run(() => store.watch(w.id, -1)),
-    });
-  });
-  const pinned = w.pinned_month === monthOf(t);
-  const ends = endings(w, t);
-  const scopes = SERVICES.filter(([s]) => av(w, s).scope_note && ['subscription', 'rental'].includes(av(w, s).state));
-  return html`<article class=${'work' + (w.status === 'watched' ? ' done' : '') + (busy ? ' busy' : '')}>
-    ${ends.map((e) => html`<p class="ending" key=${e.service}>${dateJa(e.ends_on)}まで　${SVC[e.service]}で見放題終了予定</p>`)}
-    <button class="work-t" onClick=${() => onOpen(w.id)}><${Pri} p=${w.priority} /><h3>${w.title}</h3><span class="chev"><${Icon} name="right" size=${16} /></span></button>
-    <p class="meta">${REGIONS[w.region]}の${CATS[w.category]}${w.genre ? `　${w.genre}` : ''}${w.release_year ? `　${w.release_year}年` : ''}${w.series_group ? `　${w.series_group}` : ''}</p>
-    ${(reason || w.is_trending) && html`<p class="tags">
-      ${reason && html`<span class="tag why">${reason}</span>`}
-      ${w.is_trending && html`<span class="tag hot">今話題</span>`}</p>`}
-    ${w.memo && html`<p class="memo">${w.memo}</p>`}
-    ${w.is_trending && w.trending_note && html`<p class="memo">話題の理由：${w.trending_note}</p>`}
-    <dl class="facts">
-      <dt>最低限</dt><dd>${w.min_watch_note || '未設定'}</dd>
-      <dt>配信</dt><dd><${Services} w=${w} t=${t} />
-        ${scopes.length > 0 && html`<details class="scope"><summary>※の範囲</summary>${scopes.map(([s, l]) => html`<p key=${s}>${l}：${av(w, s).scope_note}</p>`)}</details>`}</dd>
-      <dt>進み具合</dt><dd class="progline"><span class="num">${w.watched_count} / ${w.watch_target}</span>
-        <span class="bar"><i style=${{ width: Math.min(100, (w.watched_count / w.watch_target) * 100) + '%' }}></i></span></dd>
-    </dl>
-    <div class="acts">
-      <select value=${w.status} disabled=${busy} aria-label="視聴状況" onChange=${(e) => { const v = e.target.value; run(() => store.setStatus(w.id, v)); }}>
-        ${Object.entries(STATUS).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}
-      </select>
-      <button class="btn primary" disabled=${busy} onClick=${plus}>＋1本見た</button>
-      <button class=${'btn' + (pinned ? ' on' : '')} disabled=${busy} aria-pressed=${pinned} onClick=${() => run(() => store.pin(w.id, pinned ? '' : monthOf(t)))}><${Icon} name="pin" size=${15} />${pinned ? '固定中' : '今月見る'}</button>
-    </div>
-    ${needsCheck(w, t) && html`<p class="stale">配信状況：要確認</p>`}
-  </article>`;
+  const rw = rateId && works.find((x) => x.id === rateId);
+  const view = rw && html`<${RateSheet} key=${rw.id} w=${rw} works=${works} t=${t} toast=${toast} onClose=${() => setRateId(null)} />`;
+  return [seen, view];
 }
+
+function RateSheet({ w, works, t, toast, onClose }) {
+  const [n, setN] = useState(w.rating || 0);
+  const [c, setC] = useState(w.comment || '');
+  const [busy, setBusy] = useState(false);
+  const nx = nextInSeries(works, w);
+  const wk = weekStart(t);
+  const pick = async (v) => {
+    setN(v);
+    try { await store.rate(w.id, v); } catch (e) { toast({ text: e.message }); }
+  };
+  const saveComment = async () => {
+    setBusy(true);
+    try { await store.rate(w.id, n, c); toast({ text: '一言を保存しました' }); onClose(); } catch (e) { toast({ text: e.message }); setBusy(false); }
+  };
+  const undo = async () => {
+    try { await store.watch(w.id, -1); onClose(); toast({ text: '「見た」を取り消しました' }); } catch (e) { toast({ text: e.message }); }
+  };
+  return html`<${Sheet} title="見た！" onClose=${onClose}>
+    <div class="hero"><${Poster} w=${w} cls="big" /><div class="grow"><b>${w.title}</b><p class="fine">${dateShort(t)}に見たことにしました</p>
+      <button class="link" onClick=${undo}>まちがえた(取り消す)</button></div></div>
+    <h3>どうだった？(押すだけで保存)</h3>
+    <div class="stars big" role="radiogroup" aria-label="評価">${[1, 2, 3, 4, 5].map((v) => html`<button key=${v} role="radio" aria-checked=${n === v} class=${v <= n ? 'on' : ''} onClick=${() => pick(v)} aria-label=${`★${v}`}>★</button>`)}</div>
+    <div class="form"><label>一言(なくてよい)<input value=${c} onChange=${(e) => setC(e.target.value)} placeholder="例:ラストが良かった" maxlength="300" /></label>
+      ${c.trim() !== (w.comment || '') && html`<button class="btn soft" disabled=${busy} onClick=${saveComment}>一言を保存</button>`}</div>
+    ${nx && html`<h3>次はこれ(${w.series_group})</h3>
+      <div class="list"><div class="work"><${Poster} w=${nx} /><div class="grow"><b>${nx.title}</b><p class="fine">${nx.release_year || ''}</p>
+        <div class="btnrow" style=${{ marginTop: '6px' }}>
+          <button class="btn small primary" onClick=${async () => { try { await store.setStatus(nx.id, 'watching'); toast({ text: `「${nx.title}」を視聴中にしました` }); onClose(); } catch (e) { toast({ text: e.message }); } }}>見始める</button>
+          <button class="btn small" onClick=${async () => { try { await store.setWeek(nx.id, wk); toast({ text: '今週見ように入れました' }); onClose(); } catch (e) { toast({ text: e.message }); } }}>今週見よう</button>
+        </div></div></div></div>`}
+    <button class="btn wide" onClick=${onClose}>閉じる</button>
+  <//>`;
+}
+
+export const pinnedNow = (w, t) => w.pinned_month === monthOf(t);
+export { SVC };

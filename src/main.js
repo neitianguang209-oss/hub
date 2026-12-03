@@ -1,19 +1,23 @@
-// ハブの枠: タブの切り替え・合言葉・設定。機能を足すときは TABS に1行足す
+// ハブの枠: 下のボタンでタブを切り替える(左から ToDo・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc } from './core.js';
+import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today, daysBetween } from './core.js';
 import { Icon } from './icons.js';
-import { EntameTab, entameExport } from './entame/index.js';
 import { TodoTab, todoExport } from './todo/index.js';
+import { EntameTab, entameExport } from './entame/index.js';
+import { HealthTab, healthExport } from './health/index.js';
+import { Notify } from './notify.js';
+import * as todoStore from './todo/store.js';
+import * as entameStore from './entame/store.js';
+import { urgent } from './entame/logic.js';
 
 const TABS = [
-  { id: 'entame', label: 'エンタメ', icon: 'film', component: EntameTab, exportData: entameExport, keyCheck: 'entame_api' },
-  { id: 'todo', label: 'ToDo', icon: 'check', component: TodoTab, exportData: todoExport, keyCheck: 'todo_api' },
+  { id: 'todo', label: 'ToDo', icon: 'check', color: 'var(--c-todo)', component: TodoTab, exportData: todoExport },
+  { id: 'entame', label: 'エンタメ', icon: 'film', color: 'var(--c-entame)', component: EntameTab, exportData: entameExport },
+  { id: 'health', label: '健康', icon: 'heart', color: 'var(--c-health)', component: HealthTab, exportData: healthExport },
 ];
-const SKINS = [['', 'えんじ'], ['orange', 'オレンジ'], ['forest', 'みどり'], ['navy', 'こん'], ['mono', 'すみ']];
 
 takeKeyFromUrl();
-document.documentElement.dataset.skin = lsGet('hub:skin') || '';
 
 // 明るさ: 指定がなければ端末の設定に合わせる
 const THEMES = [['', '端末に合わせる'], ['light', 'ライト'], ['dark', 'ダーク']];
@@ -21,7 +25,7 @@ function applyTheme(v) {
   document.documentElement.dataset.theme = v;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     const dark = v ? v === 'dark' : m.media.includes('dark');
-    m.content = dark ? '#141210' : '#f4f1ea';
+    m.content = dark ? '#17131a' : '#fbf0ef';
   });
 }
 applyTheme(lsGet('hub:theme') || '');
@@ -29,9 +33,8 @@ applyTheme(lsGet('hub:theme') || '');
 const parse = () => {
   const [tab, page] = location.hash.replace(/^#\/?/, '').split('/');
   if (tab === 'settings') return { tab: 'settings' };
-  // タブの指定なしで開いたとき(ホーム画面のアイコン)は、最後に見ていたタブ
-  const want = tab || lsGet('hub:tab');
-  return { tab: TABS.some((t) => t.id === want) ? want : TABS[0].id, page: page || '' };
+  // タブの指定なしで開いたとき(ホーム画面のアイコン)は ToDo の「きょう」から
+  return { tab: TABS.some((t) => t.id === tab) ? tab : 'todo', page: page || '' };
 };
 
 function KeyGate({ onDone }) {
@@ -43,7 +46,7 @@ function KeyGate({ onDone }) {
     if (!v.trim()) return;
     setBusy(true); setMsg('');
     try {
-      await rpc(TABS[0].keyCheck, 'load', {}, v.trim());
+      await rpc('todo_api', 'list', { status: 'open' }, v.trim());
       setKey(v.trim()); onDone();
     } catch (err) { setMsg(err.message); }
     setBusy(false);
@@ -58,8 +61,6 @@ function KeyGate({ onDone }) {
 }
 
 function Settings({ onKey }) {
-  const [skin, setSkin] = useState(lsGet('hub:skin') || '');
-  const pick = (s) => { setSkin(s); lsSet('hub:skin', s || null); document.documentElement.dataset.skin = s; };
   const [theme, setTheme] = useState(lsGet('hub:theme') || '');
   const pickTheme = (v) => { setTheme(v); lsSet('hub:theme', v || null); applyTheme(v); };
   const download = () => {
@@ -71,35 +72,58 @@ function Settings({ onKey }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   return html`<div class="page">
-    <header class="top"><a class="back" href="#/entame">‹ 戻る</a><h1>設定</h1><span class="bar-r"></span></header>
-    <section class="card"><h3>明るさ</h3><div class="chips">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
-    <section class="card"><h3>色</h3><div class="chips">${SKINS.map(([s, l]) => html`<button key=${s} class=${'chip' + (skin === s ? ' on' : '')} onClick=${() => pick(s)}>${l}</button>`)}</div></section>
-    <section class="card"><h3>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
-    <section class="card"><h3>合言葉</h3><p class="muted">${getKey() ? 'この端末に保存されています。' : 'まだ入っていません。'}</p>
+    <header class="top"><h1>設定</h1></header>
+    <section class="card"><h3><span class="dot"></span>通知</h3><${Notify} /></section>
+    <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
+    <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
+    <section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">${getKey() ? 'この端末に保存されています。' : 'まだ入っていません。'}</p>
       <button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れ直す</button></section>
   </div>`;
+}
+
+// 下のボタンのしるし: ToDo は期限切れ+今日、エンタメは配信終了が3日以内
+function useBadges() {
+  const [s, setS] = useState({ todo: todoStore.getState(), entame: entameStore.getState() });
+  useEffect(() => {
+    const a = todoStore.subscribe((x) => setS((p) => ({ ...p, todo: x })));
+    const b = entameStore.subscribe((x) => setS((p) => ({ ...p, entame: x })));
+    return () => { a(); b(); };
+  }, []);
+  const t = today();
+  const late = s.todo.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t).length
+    + s.todo.jobs.filter((j) => j.due && j.due <= t && j.due >= t).length;
+  const ends = urgent(s.entame.works, s.entame.plans || [], t).filter((u) => daysBetween(t, u.until) <= 3).length;
+  useEffect(() => {
+    if (navigator.setAppBadge) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge?.())?.catch?.(() => {});
+  }, [late]);
+  return { todo: late, entame: ends };
 }
 
 function App() {
   const [route, setRoute] = useState(parse);
   const [hasKey, setHasKey] = useState(!!getKey());
+  const badges = useBadges();
   useEffect(() => {
     const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
+  // 裏でも読み込んでおく(しるしと「きょう」のため)
+  useEffect(() => { if (hasKey) { todoStore.load(); entameStore.load(); } }, [hasKey]);
   const tab = TABS.find((t) => t.id === route.tab);
-  useEffect(() => { if (tab) lsSet('hub:tab', tab.id); }, [tab]);
+  useEffect(() => { document.documentElement.dataset.tab = route.tab; }, [route.tab]);
   return html`<div class="shell">
     <main class="main">
       ${!hasKey ? html`<${KeyGate} onDone=${() => setHasKey(true)} />`
-        : route.tab === 'settings' ? html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/entame'; }} />`
+        : route.tab === 'settings' ? html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/todo'; }} />`
         : html`<${tab.component} page=${route.page} />`}
       <div class="bottom-space"></div>
     </main>
     <nav class="tabbar">
-      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${route.tab === t.id ? 'on' : ''}><${Icon} name=${t.icon} />${t.label}</a>`)}
-      <a href="#/settings" class=${route.tab === 'settings' ? 'on' : ''}><${Icon} name="gear" />設定</a>
+      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${route.tab === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${route.tab === t.id ? 'page' : null}>
+        <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
+        ${badges[t.id] > 0 && html`<span class=${'badge' + (t.id === 'entame' ? ' soon' : '')} aria-label=${t.id === 'todo' ? `期限切れ・今日 ${badges[t.id]}件` : `配信終了が近い ${badges[t.id]}件`}>${badges[t.id]}</span>`}</a>`)}
+      <a href="#/settings" class=${route.tab === 'settings' ? 'on' : ''} style=${{ '--tabc': 'var(--c-set)' }}><span class="pill"><${Icon} name="gear" /></span>設定</a>
     </nav>
   </div>`;
 }

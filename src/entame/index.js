@@ -1,32 +1,24 @@
-// エンタメタブ
+// エンタメタブ: 探す → 急ぎ → 今週見よう → 今月の5作品 → 進み具合・シリーズ → 一覧
 import React, { useEffect, useMemo, useState } from 'react';
-import { html, today, daysBetween, dateJa, dateShort, monthOf, lsJson, lsSet } from '../core.js';
+import { html, today, daysBetween, dateShort, monthOf, lsJson, lsSet, useToast, Ring, Bar, weekStart } from '../core.js';
 import {
-  SERVICES, SVC, CATS, REGIONS, STATUS, UNEXT_LIMIT, MONTHLY_TARGET,
-  av, isSub, anySub, unextOnly, byImportance, monthPicks, unextPicks, alerts, watchedIn, matches,
+  SERVICES, SVC, CATS, MONTHLY_TARGET, catOf, isSub, byImportance, monthPicks, watchedIn, matches, matchScore,
+  urgent, isRec, seriesProgress, genresOf,
 } from './logic.js';
 import * as store from './store.js';
-import { Card, Pri } from './card.js';
+import { WorkRow, Poster, useSeenFlow, untilTag } from './card.js';
 import { Icon } from '../icons.js';
-import { Detail, QuickAdd } from './detail.js';
+import { Detail, AddWork } from './detail.js';
 import { Month } from './month.js';
+import { WatchCalendar } from './cal.js';
 
 export const entameExport = store.exportData;
-
-const LISTS = [
-  ['streaming', '配信中のおすすめ'],
-  ['trending', '今話題'],
-  ['mustknow', '配信なしでも知っておく'],
-  ['all', 'すべて'],
-];
-const inList = (w, id, t) => (id === 'streaming' ? anySub(w, t) : id === 'trending' ? w.is_trending : id === 'mustknow' ? w.must_know && !anySub(w, t) : true);
-const NOFILTER = { category: '', region: '', service: '', priority: '', status: '', series: '' };
 
 const useStore = () => {
   const [s, setS] = useState(store.getState);
   useEffect(() => store.subscribe(setS), []);
   useEffect(() => {
-    store.load();
+    store.load(false);
     const f = () => { if (document.visibilityState === 'visible') store.load(); };
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
@@ -34,115 +26,87 @@ const useStore = () => {
   return s;
 };
 
-function Banner({ works, t, onOpen }) {
-  if (t > UNEXT_LIMIT) return null;
-  const left = daysBetween(t, UNEXT_LIMIT);
-  const picks = unextPicks(works, t);
-  return html`<section class="banner">
-    <p class="banner-t">U-NEXT無料期間 <b>${left === 0 ? '今日まで' : `あと${left}日`}</b><span class="until">（12/25（金）まで）</span></p>
-    <h3>U-NEXTで見るべき作品</h3>
-    ${picks.length ? picks.map((w) => html`<button class="row" key=${w.id} onClick=${() => onOpen(w.id)}>
-      <${Pri} p=${w.priority} />
-      <span class="grow"><span class="ttl">${w.title}</span><span class="fine">${w.min_watch_note}</span></span>
-      ${unextOnly(w, t) && html`<span class="tag why">${SERVICES.some(([s]) => s !== 'unext' && av(w, s).state === 'unknown') ? '他は未確認あり' : 'U-NEXTだけ'}</span>`}</button>`)
-      : html`<p class="muted">U-NEXTで見放題と確認できた未視聴の作品はまだありません。</p>`}
-  </section>`;
-}
-
-function Progress({ works, log, t }) {
-  const v = works.filter((w) => !w.hidden);
-  const s = v.filter((w) => w.priority === 'S');
-  const done = (a) => a.filter((w) => w.status === 'watched').length;
-  const month = watchedIn(log, monthOf(t));
-  // 週1本のペースなら、今日までに何本か
-  const sofar = Math.min(MONTHLY_TARGET, Math.ceil(+t.slice(8, 10) / 7));
-  const row = (label, n, d) => html`<div class="prog"><span>${label}</span><b class="num">${n}<small> / ${d}</small></b><span class="bar"><i style=${{ width: (d ? Math.min(100, (n / d) * 100) : 0) + '%' }}></i></span></div>`;
-  return html`<section class="card"><h3>進み具合</h3>
-    ${row('視聴済み', done(v), v.length)}
-    ${row('Sランク', done(s), s.length)}
-    ${row('今月', month, MONTHLY_TARGET)}
-    <p class="muted">今月 ${month}本／目安 ${MONTHLY_TARGET}本（週1本。今日までの目安は${sofar}本・${month >= sofar ? '順調です' : `あと${sofar - month}本で追いつきます`}）</p>
-  </section>`;
-}
-
-// 今週の話題(Museの週報で入る)と、自分が見ている・気になる作品
-function Mine({ works, t, onOpen, onAdd, toast }) {
-  const [busy, setBusy] = useState(null);
-  const week = works.filter((w) => !w.hidden && w.is_trending && daysBetween(w.trending_last_on || w.trending_since || '2000-01-01', t) <= 7);
-  const mine = works.filter((w) => !w.hidden && w.status !== 'watched' && (w.status === 'watching' || w.own))
-    .sort((a, b) => (b.status === 'watching') - (a.status === 'watching') || String(b.updated_at).localeCompare(String(a.updated_at)));
-  const plus = async (w) => {
-    setBusy(w.id);
-    try {
-      await store.watch(w.id, 1);
-      toast({ text: `「${w.title}」を記録しました`, undo: () => store.watch(w.id, -1).catch((e) => toast({ text: e.message })) });
-    } catch (e) { toast({ text: `保存できませんでした：${e.message}` }); }
-    setBusy(null);
-  };
-  const row = (w, sub, act) => html`<div class="row" key=${w.id}><${Pri} p=${w.priority} />
-    <button class="grow left" onClick=${() => onOpen(w.id)}><span class="ttl">${w.title}</span><span class="fine">${sub}</span></button>${act}</div>`;
-  return html`
-    <section class="card"><h3>今週の話題</h3>
-      ${week.length ? week.map((w) => row(w, w.trending_note || CATS[w.category])) : html`<p class="muted">今週の分はまだありません。月曜のMuseの週報で入ります。</p>`}</section>
-    <section class="card"><h3>見ている・気になる</h3>
-      ${mine.map((w) => row(w, `${CATS[w.category]}　${w.status === 'watching' ? '見ている' : '気になる'}　${w.watched_count} / ${w.watch_target}`,
-        html`<button class="btn small" disabled=${busy === w.id} onClick=${() => plus(w)}>＋1</button>`))}
-      <button class="btn wide" onClick=${onAdd}><${Icon} name="plus" size=${16} />見ている作品を足す</button></section>`;
-}
-
-function Chips({ label, value, options, onChange, all = 'すべて' }) {
-  return html`<div class="chips" role="group" aria-label=${label}>
-    <button class=${'chip' + (!value ? ' on' : '')} onClick=${() => onChange('')}>${all}</button>
-    ${options.map(([k, l]) => html`<button key=${k} class=${'chip' + (value === k ? ' on' : '')} onClick=${() => onChange(value === k ? '' : k)}>${l}</button>`)}
+// 検索: 手元のリスト(別名・読みも)と、リストにない作品(Wikipedia)をいっしょに出す
+function Search({ works, t, onOpen, onSeen, onAdd }) {
+  const [q, setQ] = useState('');
+  const [out, setOut] = useState({ q: '', list: [], busy: false, err: '' });
+  const k = q.trim();
+  const local = k ? works.filter((w) => matches(w, k)).sort((a, b) => matchScore(a, k) - matchScore(b, k) || byImportance(t)(a, b)).slice(0, 8) : [];
+  useEffect(() => {
+    if (k.length < 2) { setOut({ q: '', list: [], busy: false, err: '' }); return undefined; }
+    const id = setTimeout(() => {
+      setOut((o) => ({ ...o, busy: true }));
+      store.searchOutside(k)
+        .then((list) => setOut({ q: k, list, busy: false, err: '' }))
+        .catch((e) => setOut({ q: k, list: [], busy: false, err: e.message }));
+    }, 450);
+    return () => clearTimeout(id);
+  }, [k]);
+  const have = new Set(works.flatMap((w) => [w.title, ...(w.title_aliases || [])]));
+  const outside = out.list.filter((c) => !have.has(c.title) && !have.has(c.page)).slice(0, 5);
+  return html`<div>
+    <label class="searchbox"><${Icon} name="search" size=${18} /><input type="search" value=${q} onChange=${(e) => setQ(e.target.value)} placeholder="作品名で探す・足す(読みや略称でも)" aria-label="作品を探す" enterkeyhint="search" /></label>
+    ${k && html`<div class="sugg">
+      ${local.length > 0 && html`<h4>リストにある作品</h4>${local.map((w) => html`<${WorkRow} key=${w.id} w=${w} t=${t} onOpen=${onOpen} onSeen=${onSeen} />`)}`}
+      ${k.length >= 2 && html`<h4>リストにない作品${out.busy ? '(探しています…)' : ''}</h4>
+        ${outside.map((c) => html`<div class="work" key=${c.page}>
+          <span class="poster" aria-hidden="true">${c.thumb ? html`<img src=${c.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" />` : c.title.slice(0, 6)}</span>
+          <div class="work-main"><span class="ttl">${c.title}</span><span class="meta">${c.desc}</span></div>
+          <div class="work-side"><button class="seen" onClick=${() => { onAdd(c); setQ(''); }}>＋足す</button></div></div>`)}
+        ${!out.busy && !outside.length && html`<p class="empty">${out.err || '候補がありません。'}</p>`}`}
+      <button class="btn wide soft" onClick=${() => { onAdd({ title: k }); setQ(''); }}>「${k}」をそのまま足す</button>
+    </div>`}
   </div>`;
 }
 
-function List({ works, t, onOpen, onAdd, toast }) {
-  const saved = useMemo(() => lsJson('hub:entame:view', {}), []);
-  const [tab, setTab] = useState(saved.tab || 'streaming');
-  const [flt, setFlt] = useState({ ...NOFILTER, ...saved.flt });
-  const [q, setQ] = useState('');
+function Shelf({ items, onOpen, empty }) {
+  if (!items.length) return html`<p class="empty">${empty}</p>`;
+  return html`<div class="shelf">${items.map(({ w, sub }) => html`<button class="shelf-item" key=${w.id} onClick=${() => onOpen(w.id)}>
+    <${Poster} w=${w} /><span class="ttl">${w.title}</span>${sub && html`<span class="fine">${sub}</span>`}</button>`)}</div>`;
+}
+
+const SORT_NOTE = '視聴中 → おすすめ → そのほか';
+function List({ works, t, pickIds, urgMap, onOpen, onSeen, initSeries }) {
+  const saved = useMemo(() => lsJson('hub:entame:view2', {}), []);
+  const [cat, setCat] = useState(saved.cat || '');
+  const [genre, setGenre] = useState('');
+  const [svc, setSvc] = useState(saved.svc || '');
+  const [hideSeen, setHideSeen] = useState(saved.hideSeen ?? true);
+  const [series, setSeries] = useState(initSeries || '');
   const [limit, setLimit] = useState(30);
-  const [more, setMore] = useState(false);
-  useEffect(() => { lsSet('hub:entame:view', JSON.stringify({ tab, flt })); setLimit(30); }, [tab, flt, q]);
-  const up = (k) => (v) => setFlt({ ...flt, [k]: v });
-  const filtered = works.filter((w) => !w.hidden
-    && (!flt.category || w.category === flt.category)
-    && (!flt.region || w.region === flt.region)
-    && (!flt.service || isSub(w, flt.service, t))
-    && (!flt.priority || w.priority === flt.priority)
-    && (!flt.status || w.status === flt.status)
-    && (!flt.series || w.series_group === flt.series)
-    && matches(w, q));
+  useEffect(() => setSeries(initSeries || ''), [initSeries]);
+  useEffect(() => { lsSet('hub:entame:view2', JSON.stringify({ cat, svc, hideSeen })); setLimit(30); }, [cat, svc, hideSeen, genre, series]);
+  useEffect(() => setGenre(''), [cat]);
+  const base = works.filter((w) => !w.hidden && (!cat || catOf(w) === cat));
+  const gcount = new Map();
+  base.forEach((w) => genresOf(w).forEach((g) => gcount.set(g, (gcount.get(g) || 0) + 1)));
+  const genres = [...gcount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([g]) => g);
   const imp = byImportance(t);
-  const list = filtered.filter((w) => inList(w, tab, t)).sort((a, b) => (a.status === 'watched') - (b.status === 'watched')
-    || (tab === 'trending' ? String(b.trending_since || '').localeCompare(String(a.trending_since || '')) : 0) || imp(a, b));
-  const series = [...new Set(works.map((w) => w.series_group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
-  const filtering = Object.values(flt).some(Boolean) || q;
+  const rank = (w) => (w.status === 'watched' ? 3 : w.status === 'watching' ? 0 : isRec(w, t, pickIds) ? 1 : 2);
+  const list = base.filter((w) => (!genre || genresOf(w).includes(genre)) && (!svc || isSub(w, svc, t)) && (!series || w.series_group === series) && (!hideSeen || w.status !== 'watched'))
+    .sort((a, b) => rank(a) - rank(b) || imp(a, b));
   const hidden = works.filter((w) => w.hidden);
-  // 種類はいつも出し、ほかの切り替えは「絞り込み」の中。使っている数を出す
-  const used = ['region', 'service', 'priority', 'status', 'series'].filter((k) => flt[k]).length;
-  return html`<section class="listsec">
-    <div class="ltabs" role="tablist">${LISTS.map(([id, l]) => html`<button key=${id} role="tab" aria-selected=${tab === id} class=${tab === id ? 'on' : ''} onClick=${() => setTab(id)}>
-      ${l}<small class="num">${filtered.filter((w) => inList(w, id, t)).length}</small></button>`)}</div>
+  return html`<section>
     <div class="filters">
-      <div class="seg" role="group" aria-label="種類">${[['', 'すべて'], ...Object.entries(CATS)].map(([k, l]) => html`<button key=${k} class=${flt.category === k ? 'on' : ''} aria-pressed=${flt.category === k} onClick=${() => up('category')(k)}>${l}</button>`)}</div>
-      <div class="search"><input type="search" placeholder="作品名・略称で探す" value=${q} onChange=${(e) => setQ(e.target.value)} />
-        <button class=${'btn' + (used ? ' on' : '')} aria-expanded=${more} onClick=${() => setMore(!more)}><${Icon} name="filter" size=${16} />絞り込み${used ? ` ${used}` : ''}</button></div>
-      ${more && html`<div class="more">
-      <${Chips} label="日本・海外" value=${flt.region} options=${Object.entries(REGIONS)} onChange=${up('region')} />
-      <${Chips} label="配信サービス(見放題)" all="全サービス" value=${flt.service} options=${SERVICES} onChange=${up('service')} />
-      <${Chips} label="優先度" value=${flt.priority} options=${['S', 'A', 'B'].map((p) => [p, `${p}ランク`])} onChange=${up('priority')} />
-      <${Chips} label="視聴状況" value=${flt.status} options=${Object.entries(STATUS)} onChange=${up('status')} />
-      <select aria-label="シリーズ" value=${flt.series} onChange=${(e) => up('series')(e.target.value)}><option value="">すべてのシリーズ</option>${series.map((s) => html`<option key=${s}>${s}</option>`)}</select>
+      <div class="seg" role="group" aria-label="種類">${[['', 'すべて'], ...Object.entries(CATS)].map(([k, l]) => html`<button key=${k} class=${cat === k ? 'on' : ''} aria-pressed=${cat === k} onClick=${() => setCat(k)}>${l}</button>`)}</div>
+      <div class="chips" role="group" aria-label="配信サービス">
+        <button class=${'chip' + (!svc ? ' on' : '')} onClick=${() => setSvc('')}>全サービス</button>
+        ${SERVICES.map(([k, l]) => html`<button key=${k} class=${'chip' + (svc === k ? ' on' : '')} onClick=${() => setSvc(svc === k ? '' : k)}>${l}で見れる</button>`)}
+      </div>
+      ${genres.length > 1 && html`<div class="chips" role="group" aria-label="ジャンル">
+        <button class=${'chip' + (!genre ? ' on' : '')} onClick=${() => setGenre('')}>全ジャンル</button>
+        ${genres.map((g) => html`<button key=${g} class=${'chip' + (genre === g ? ' on' : '')} onClick=${() => setGenre(genre === g ? '' : g)}>${g}</button>`)}
       </div>`}
-      ${filtering && html`<button class="link" onClick=${() => { setFlt(NOFILTER); setQ(''); }}>絞り込みをすべて外す</button>`}
+      <div class="chips">
+        <button class=${'chip' + (hideSeen ? ' on' : '')} aria-pressed=${hideSeen} onClick=${() => setHideSeen(!hideSeen)}>見たものを隠す</button>
+        ${series && html`<button class="chip on" onClick=${() => setSeries('')}>シリーズ：${series} ✕</button>`}
+      </div>
     </div>
-    ${list.slice(0, limit).map((w) => html`<${Card} key=${w.id} w=${w} t=${t} onOpen=${onOpen} toast=${toast} />`)}
-    ${list.length === 0 && html`<p class="empty">${tab === 'trending' && !filtering ? '今話題の作品はまだありません。Museの週報で入ります。' : `${flt.service ? SVC[flt.service] + 'で' : ''}当てはまる作品はありません。`}</p>`}
+    <p class="fine">${list.length}作品（並び：${SORT_NOTE}）</p>
+    <div class="list">${list.slice(0, limit).map((w) => html`<${WorkRow} key=${w.id} w=${w} t=${t} onOpen=${onOpen} onSeen=${onSeen} urg=${urgMap.get(w.id)} rec=${isRec(w, t, pickIds)} />`)}
+      ${!list.length && html`<p class="empty">${svc ? SVC[svc] + 'で' : ''}当てはまる作品はありません。</p>`}</div>
     ${list.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 40)}>もっと見る（残り${list.length - limit}件）</button>`}
-    <button class="btn wide" onClick=${onAdd}><${Icon} name="plus" size=${16} />作品を足す</button>
-    ${hidden.length > 0 && html`<details class="hidden-list"><summary>外した作品（${hidden.length}）</summary>${hidden.map((w) => html`<button class="row" key=${w.id} onClick=${() => onOpen(w.id)}><span class="grow">${w.title}</span><span class="chev">›</span></button>`)}</details>`}
+    ${hidden.length > 0 && html`<details class="hidden-list"><summary>外した作品（${hidden.length}）</summary><div class="list">${hidden.map((w) => html`<${WorkRow} key=${w.id} w=${w} t=${t} onOpen=${onOpen} onSeen=${onSeen} />`)}</div></details>`}
   </section>`;
 }
 
@@ -150,40 +114,69 @@ export function EntameTab({ page }) {
   const s = useStore();
   const t = today();
   const [openId, setOpenId] = useState(null);
-  const [toastMsg, setToast] = useState(null);
-  useEffect(() => {
-    if (!toastMsg) return undefined;
-    const id = setTimeout(() => setToast(null), toastMsg.undo ? 8000 : 4500);
-    return () => clearTimeout(id);
-  }, [toastMsg]);
+  const [adding, setAdding] = useState(null);
+  const [series, setSeries] = useState('');
+  const [toast, toastView] = useToast();
   const works = s.works;
   const visible = works.filter((w) => !w.hidden);
   const picks = monthPicks(works, t);
-  const al = alerts(works, t);
-  const open = openId && openId !== 'new' ? works.find((w) => w.id === openId) : null;
-  const props = { t, onOpen: setOpenId, toast: setToast };
+  const pickIds = new Set(picks.map((p) => p.w.id));
+  const urg = urgent(works, s.plans, t);
+  const urgMap = new Map(urg.map((u) => [u.w.id, u]));
+  const wk = weekStart(t);
+  const week = visible.filter((w) => w.week_of === wk);
+  const [seen, rateView] = useSeenFlow(works, t, toast);
+  const open = openId && works.find((w) => w.id === openId);
+  const sAll = visible.filter((w) => w.priority === 'S');
+  const month = watchedIn(s.log, monthOf(t));
+  const sp = seriesProgress(works);
+  const plans = (s.plans || []).filter((p) => p.until && p.until >= t);
+  const common = { t, onOpen: setOpenId, onSeen: seen };
+  const top = html`<header class="top">${page ? html`<a class="back" href="#/entame">‹ 戻る</a>` : ''}
+    <h1>${page === 'month' ? '今月の更新' : page === 'cal' ? '見た記録' : 'エンタメ'}</h1>
+    ${!page && html`<a class="iconbtn" href="#/entame/cal" aria-label="見た記録のカレンダー"><${Icon} name="cal" size=${20} /></a>`}
+    <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>`;
   return html`<div class="page">
-    <header class="top">${page === 'month' ? html`<a class="back" href="#/entame">‹ 戻る</a>` : html`<span class="bar-l"></span>`}
-      <h1>${page === 'month' ? '今月の更新' : 'エンタメ'}</h1>
-      <button class=${'reload' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
+    ${top}
     ${s.error && html`<p class="notice">${s.error}${s.syncedAt ? `（${dateShort(s.syncedAt.slice(0, 10))}の控えを表示中）` : ''}${s.error === '合言葉がちがいます' ? html` <a class="link" href="#/settings">設定で入れ直す</a>` : ''}</p>`}
     ${!works.length ? html`<p class="empty">${s.loading ? '読み込み中…' : 'まだ表示できるデータがありません。'}</p>`
-      : page === 'month' ? html`<${Month} works=${visible} log=${s.log} history=${s.history} picks=${picks} ...${props} />`
+      : page === 'month' ? html`<${Month} works=${visible} log=${s.log} history=${s.history} picks=${picks} ...${common} />`
+      : page === 'cal' ? html`<${WatchCalendar} works=${works} log=${s.log} ...${common} />`
       : html`
-      <${Banner} works=${works} t=${t} onOpen=${setOpenId} />
-      <${Mine} works=${works} onAdd=${() => setOpenId('new')} ...${props} />
-      <h2 class="grp">今月見るべき5作品</h2>
-      ${picks.map((p) => html`<${Card} key=${p.w.id} w=${p.w} reason=${p.reason} ...${props} />`)}
-      ${!picks.length && html`<p class="empty">今月の候補はありません。</p>`}
-      <a class="btn wide" href="#/entame/month">今月の更新を見る ›</a>
-      ${al.length > 0 && html`<section class="card alert"><h3>配信終了アラート（30日以内）</h3>
-        ${al.map((a) => html`<button class="row" key=${a.w.id + a.service} onClick=${() => setOpenId(a.w.id)}>
-          <span class="grow"><span class="ending">${dateJa(a.ends_on)}まで　${SVC[a.service]}で見放題終了予定</span><span class="ttl">${a.w.title}</span></span><span class="chev">›</span></button>`)}</section>`}
-      <${Progress} works=${works} log=${s.log} t=${t} />
-      <h2 class="grp">作品一覧</h2>
-      <${List} works=${works} ...${props} onAdd=${() => setOpenId('new')} />`}
-    ${open && html`<${Detail} key=${openId} w=${open} log=${s.log} onClose=${() => setOpenId(null)} toast=${setToast} />`}
-    ${openId === 'new' && html`<${QuickAdd} onClose=${() => setOpenId(null)} toast=${setToast} />`}
-    ${toastMsg && html`<div class="toast" role="status"><span>${toastMsg.text}</span>${toastMsg.undo && html`<button onClick=${() => { const u = toastMsg.undo; setToast(null); u(); }}>取り消し</button>`}</div>`}
+      <${Search} works=${works} ...${common} onAdd=${(c) => setAdding(c)} />
+
+      ${(urg.length > 0 || plans.length > 0) && html`<section class="card" style=${{ '--tc': 'var(--d-today)' }}>
+        <h3><span class="dot"></span>急ぎ：配信が終わる順</h3>
+        ${plans.map((p) => html`<p class="fine" key=${p.service}>${SVC[p.service]}の${p.note || '契約'}は${dateShort(p.until)}まで（あと${daysBetween(t, p.until)}日）</p>`)}
+        ${urg.slice(0, 6).map((u) => html`<button class="mini" key=${u.w.id} onClick=${() => setOpenId(u.w.id)}>
+          <${Poster} w=${u.w} /><span class="grow"><span class="ttl">${u.w.title}</span><span class="fine">${SVC[u.service]}・${u.why}</span></span>${untilTag(u, t)}</button>`)}
+        ${urg.length > 6 && html`<p class="fine">ほか${urg.length - 6}作品（一覧の札で分かります）</p>`}
+        ${!urg.length && html`<p class="muted">期限つきで見られる作品はありません。</p>`}
+      </section>`}
+
+      <section class="card"><h3><span class="dot"></span>今週見よう<span class="more-link">${week.length}本</span></h3>
+        <${Shelf} items=${week.map((w) => ({ w, sub: w.status === 'watching' ? '視聴中' : '' }))} onOpen=${setOpenId} empty="作品を開いて「今週見よう」を押すと、ここに並びます。" /></section>
+
+      <section class="card"><h3><span class="dot"></span>今月見るべき5作品<a class="more-link" href="#/entame/month">今月の更新 ›</a></h3>
+        <${Shelf} items=${picks.map((p) => ({ w: p.w, sub: p.reason }))} onOpen=${setOpenId} empty="今月の候補はありません。" /></section>
+
+      <section class="card"><h3><span class="dot"></span>進み具合</h3>
+        <div class="rings">
+          <${Ring} n=${month} d=${MONTHLY_TARGET} label="今月見た本数" />
+          <${Ring} n=${sAll.filter((w) => w.status === 'watched').length} d=${sAll.length} label="Sランク" />
+          <${Ring} n=${visible.filter((w) => w.status === 'watched').length} d=${visible.length} label="ぜんぶ" />
+        </div></section>
+
+      ${sp.length > 0 && html`<section class="card"><h3><span class="dot"></span>シリーズ</h3>
+        ${sp.slice(0, 8).map((x) => html`<button class="series" key=${x.name} onClick=${() => { setSeries(x.name); setTimeout(() => document.getElementById('works')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
+          <span class="ttl">${x.name}</span><b class="num">${x.n}/${x.d}</b><${Bar} n=${x.n} d=${x.d} /></button>`)}</section>`}
+
+      <h2 class="sec-title" id="works"><span class="dot"></span>作品一覧</h2>
+      <${List} works=${works} pickIds=${pickIds} urgMap=${urgMap} initSeries=${series} ...${common} />
+      <button class="btn wide" onClick=${() => setAdding({ title: '' })}><${Icon} name="plus" size=${16} />作品を足す</button>`}
+    ${open && html`<${Detail} key=${openId} w=${open} log=${s.log} t=${t} onClose=${() => setOpenId(null)} toast=${toast} onSeen=${seen} />`}
+    ${adding && html`<${AddWork} seed=${adding} onClose=${(w) => { setAdding(null); if (w) setOpenId(w.id); }} toast=${toast} />`}
+    ${rateView}
+    ${toastView}
   </div>`;
 }

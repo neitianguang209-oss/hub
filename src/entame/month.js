@@ -1,11 +1,11 @@
 // 「今月の更新」(月初に見るページ)
 import { html, monthOf, addMonth, dateShort, dateJa } from '../core.js';
 import { SVC, isSub, alerts, watchedIn, byImportance, MONTHLY_TARGET } from './logic.js';
-import { Card, Pri } from './card.js';
+import { Poster } from './card.js';
 
 const important = (w) => w.priority !== 'B' || w.must_know;
 
-export function Month({ works, log, history, picks, t, onOpen, toast }) {
+export function Month({ works, log, history, picks, t, onOpen }) {
   const ym = monthOf(t);
   const last = addMonth(ym, -1);
   const lastLabel = `${+last.slice(5)}月`;
@@ -23,19 +23,17 @@ export function Month({ works, log, history, picks, t, onOpen, toast }) {
   const lastCount = watchedIn(log, last);
   const s = works.filter((w) => w.priority === 'S');
   const sDone = s.filter((w) => w.status === 'watched');
-  const sLast = sDone.filter((w) => w.watched_at && monthOf(w.watched_at) === last && log.some((l) => l.work_id === w.id && l.counts_for_pace));
-  const row = (key, w, sub) => html`<button class="row" key=${key} onClick=${() => onOpen(w.id)}><${Pri} p=${w.priority} />
-    <span class="grow"><span class="ttl">${w.title}</span><span class="fine">${sub}</span></span><span class="chev">›</span></button>`;
-  const sec = (title, items, empty) => html`<section class="card"><h3>${title}</h3>${items.length ? items : html`<p class="muted">${empty}</p>`}</section>`;
+  const row = (key, w, sub) => html`<button class="mini" key=${key} onClick=${() => onOpen(w.id)}><${Poster} w=${w} />
+    <span class="grow"><span class="ttl">${w.title}</span><span class="fine">${sub}</span></span></button>`;
+  const sec = (title, items, empty) => html`<section class="card"><h3><span class="dot"></span>${title}</h3>${items.length ? items : html`<p class="muted">${empty}</p>`}</section>`;
   return html`<div>
-    ${sec(`① 新しく話題になった作品（${lastLabel}）`, trend.map((w) => row(w.id, w, `${dateShort(w.trending_since)}　${w.trending_note || ''}`)), 'ありません。')}
-    ${sec(`② 新しく見放題になった重要作品（${lastLabel}以降）`, added.map((h) => row(h.hid, byId[h.work_id], `${SVC[h.service]}（${dateShort(h.changed_on)}に確認）`)), '確認できた変化はありません。')}
-    ${sec('③ 見放題終了予定の重要作品（30日以内）', ending.map((a) => row(a.w.id + a.service, a.w, `${dateJa(a.ends_on)}まで ${SVC[a.service]}`)), '終了日が公式に出ているものはありません。')}
-    <h2 class="grp">④ 今月見るべき作品</h2>
-    ${picks.map((p) => html`<${Card} key=${p.w.id} w=${p.w} reason=${p.reason} t=${t} onOpen=${onOpen} toast=${toast} />`)}
-    <section class="card"><h3>⑤ 先月からの変化</h3>
+    ${sec(`新しく話題になった作品（${lastLabel}）`, trend.map((w) => row(w.id, w, `${dateShort(w.trending_since)}　${w.trending_note || ''}`)), 'ありません。')}
+    ${sec(`新しく見放題になった重要作品（${lastLabel}以降）`, added.map((h) => row(h.hid, byId[h.work_id], `${SVC[h.service]}（${dateShort(h.changed_on)}に確認）`)), '確認できた変化はありません。')}
+    ${sec('見放題終了予定の重要作品（30日以内）', ending.map((a) => row(a.w.id + a.service, a.w, `${dateJa(a.ends_on)}まで ${SVC[a.service]}`)), '終了日が分かっているものはありません。')}
+    ${sec('今月見るべき作品', picks.map((p) => row(p.w.id, p.w, p.reason)), '候補はありません。')}
+    <section class="card"><h3><span class="dot"></span>先月からの変化</h3>
       <p>${lastLabel}に見た本数：<b class="num">${lastCount}本</b>（目安 ${MONTHLY_TARGET}本）</p>
       <p>今月ここまで：<b class="num">${watchedIn(log, ym)}本</b></p>
-      <p>Sランク：<b class="num">${sDone.length} / ${s.length}</b>（${lastLabel}に新しく見終えた ${sLast.length}作品）</p></section>
+      <p>Sランク：<b class="num">${sDone.length} / ${s.length}</b></p></section>
   </div>`;
 }

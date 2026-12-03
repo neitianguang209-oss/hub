@@ -76,6 +76,66 @@ export const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
 
 /* ---- 小さな部品 ---- */
+// トースト(下に出る一言)。取り消しつき
+export function useToast() {
+  const [msg, setMsg] = React.useState(null);
+  React.useEffect(() => {
+    if (!msg) return undefined;
+    const id = setTimeout(() => setMsg(null), msg.undo ? 8000 : 4000);
+    return () => clearTimeout(id);
+  }, [msg]);
+  const view = msg && html`<div class="toast" role="status"><span>${msg.text}</span>${msg.undo && html`<button onClick=${() => { const u = msg.undo; setMsg(null); u(); }}>取り消し</button>`}</div>`;
+  return [setMsg, view];
+}
+
+// 期限の色分け: 期限切れ / 今日 / 明日 / 今週(7日以内) / それ以降
+export function dueClass(due, t) {
+  if (!due) return '';
+  const n = daysBetween(t, due);
+  return n < 0 ? 'late' : n === 0 ? 'today' : n === 1 ? 'tmr' : n <= 6 ? 'week' : 'later';
+}
+export function dueLabel(due, t) {
+  const n = daysBetween(t, due);
+  if (n < 0) return `${-n}日過ぎ`;
+  if (n === 0) return '今日';
+  if (n === 1) return '明日';
+  if (n <= 6) return `${dateShort(due)}・あと${n}日`;
+  return dateShort(due);
+}
+export const DUE_GROUPS = [['late', '期限切れ'], ['today', '今日'], ['tmr', '明日'], ['week', '今週'], ['later', 'それ以降'], ['', '期限なし']];
+export const DUE_COLOR = { late: 'var(--d-late)', today: 'var(--d-today)', tmr: 'var(--d-tmr)', week: 'var(--d-week)', later: 'var(--d-later)', '': 'var(--ink3)' };
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 古い端末 */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+// 進み具合のリング
+export function Ring({ n, d, label, size = 64, color = 'var(--tc)' }) {
+  const r = (size - 8) / 2, c = 2 * Math.PI * r, p = d ? Math.min(1, n / d) : 0;
+  return html`<div class="ring"><svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`} aria-label=${`${label} ${n}/${d}`}>
+    <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke="var(--bg2)" stroke-width="7" />
+    <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke=${color} stroke-width="7" stroke-linecap="round"
+      stroke-dasharray=${`${c * p} ${c}`} transform=${`rotate(-90 ${size / 2} ${size / 2})`} />
+    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="var(--ink)">${n}<tspan font-size="9" fill="var(--ink3)">/${d}</tspan></text>
+  </svg><span class="lbl">${label}</span></div>`;
+}
+export const Bar = ({ n, d, color }) => html`<span class="bar" style=${color ? { '--c': color } : null}><i style=${{ width: (d ? Math.min(100, (n / d) * 100) : 0) + '%' }}></i></span>`;
+
+// 週の始まり(月曜)
+export const weekStart = (s) => {
+  const d = new Date(toUTC(s));
+  const wd = (d.getUTCDay() + 6) % 7;
+  return new Date(toUTC(s) - wd * 864e5).toISOString().slice(0, 10);
+};
+export const addDays = (s, n) => new Date(toUTC(s) + n * 864e5).toISOString().slice(0, 10);
+
 export function Sheet({ title, onClose, children }) {
   React.useEffect(() => {
     document.body.classList.add('noscroll');

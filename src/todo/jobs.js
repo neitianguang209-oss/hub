@@ -1,6 +1,6 @@
 // 就活の締切。正本は就活アプリ。ここで済みにすると、就活アプリと Google ToDo にも反映される
 import React, { useState } from 'react';
-import { html, daysBetween, dateShort, Sheet } from '../core.js';
+import { html, daysBetween, dateShort, Sheet, dueClass } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 
@@ -37,22 +37,22 @@ export function Jobs({ jobs, t, loading, toast }) {
     try { await store.jobAdd(f); toast({ text: '締切を足しました（就活アプリにも入ります）' }); setF({ company: '', title: 'ES提出', due: '', time: '' }); setAdding(false); } catch (err) { setMsg(err.message); }
     setBusy(null);
   };
-  const row = (j) => html`<div class="todo" key=${j.id}>
+  const row = (j) => html`<div class="todo" key=${j.id} style=${{ '--lc': 'var(--l-job)' }}>
     <button class="check" disabled=${busy === j.id} onClick=${() => done(j)} aria-label=${`「${j.title}」を済みにする`}><i></i></button>
     <button class="todo-body" onClick=${() => setOpenId(j.id)}><span class="ttl">${j.title}</span>
-      <span class="tags"><span class=${'tag' + (j.due && j.due <= t ? ' due-now' : '')}>${when(j, t)}</span></span></button></div>`;
+      <span class="tags"><span class=${'tag c due ' + dueClass(j.due, t)}>${when(j, t)}</span></span></button></div>`;
 
   return html`<div>
     <button class="btn wide" onClick=${() => setAdding(!adding)}><${Icon} name="plus" size=${16} />締切を足す</button>
-    ${adding && html`<form class="jobform form" onSubmit=${add}>
+    ${adding && html`<form class="card form" onSubmit=${add}>
       <label>会社名<input value=${f.company} onChange=${up('company')} /></label>
       <label>内容<input value=${f.title} onChange=${up('title')} /></label>
       <div class="two"><label>締切日<input type="date" value=${f.due} onChange=${up('due')} /></label><label>時刻(分かれば)<input type="time" value=${f.time} onChange=${up('time')} /></label></div>
       ${msg && html`<p class="warn">${msg}</p>`}
       <button class="btn primary" disabled=${busy === 'add'}>足す</button></form>`}
-    ${rest.map(row)}
+    <div class="list">${rest.map(row)}</div>
     ${!rest.length && html`<p class="empty">${loading && !jobs.length ? '読み込み中…' : '残っている締切はありません。'}</p>`}
-    ${late.length > 0 && html`<details class="hidden-list"><summary>期限を過ぎたもの（${late.length}）</summary>${late.map(row)}</details>`}
+    ${late.length > 0 && html`<details class="hidden-list"><summary>期限を過ぎたもの（${late.length}）</summary><div class="list">${late.map(row)}</div></details>`}
     <p class="fine"><a class="link" href="https://neitianguang209-oss.github.io/shukatsu-app/" target="_blank" rel="noopener">就活アプリを開く</a></p>
     ${open && html`<${Sheet} title=${open.title} onClose=${() => setOpenId(null)}>
       <div class="form">

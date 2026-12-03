@@ -14,9 +14,11 @@ export const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 export const exportData = () => ({ tasks: state.tasks, jobs: state.jobs, syncedAt: state.syncedAt });
 
 let writes = 0;
-export async function load() {
-  if (state.loading) return;
+let lastLoad = 0;
+export async function load(force = true) {
+  if (state.loading || (!force && Date.now() - lastLoad < 30000)) return;
   set({ loading: true });
+  lastLoad = Date.now();
   const at = writes;
   try {
     const open = await rpc('todo_api', 'list', { status: 'open' });
