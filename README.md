@@ -1,6 +1,6 @@
 # ハブ
 
-自分用のハブアプリ(PWA・ビルド不要)。下のタブは ToDo → エンタメ → 健康 → 設定(v5、2026-12-03)。
+自分用のハブアプリ(PWA・ビルド不要)。下のタブは ToDo → エンタメ → 健康 → 設定(v6、2026-12-04)。
 
 - 公開先: https://neitianguang209-oss.github.io/hub/
 - データの正本: Supabase `gzayrjlhruhvklsidraw` の `entame_works`(作品)・`entame_availability`(配信状況)・`entame_watch_log`(視聴記録)・`entame_availability_history`(配信の変化)
@@ -15,6 +15,14 @@
   - ToDo のリストに 食材・日用品
   - 健康 `hub_health`、通知の登録 `hub_push_subs`。画面の入口は RPC `hub_api(合言葉, health|health_set|push_sub|push_unsub, 引数)`
   - 通知: pg_cron `hub-push-morning`(毎朝 7:30)→ Edge Function `hub-push`(web-push)。VAPID の秘密鍵と呼び出し用の合言葉は Vault(`hub_vapid_private`・`hub_push_cron`)。公開鍵は `src/notify.js`
+- v6 で増えたもの(`supabase/06_hub_v6.sql`・`edge/hub-push.ts`):
+  - 全端末共通の設定 `hub_prefs`(`todo_order` リストの並び、`notify_lists` 通知するリスト)。`hub_api` に `prefs`・`prefs_set`。画面は `src/prefs.js`
+  - 通知はセクションごとに別の通知(題が ToDo／エンタメ／健康)。ToDo はリストごとに通知する・しない(未設定は掃除だけしない)。就活の締切(今日・明日)も入る
+  - ToDo: 「きょう」の期限切れ・今日まで を押すとその一覧へ。リストの並べ替え(「並べ替え」ボタン)。買い物に 食材・日用品・欲しいもの をまとめた(データのリスト名はそのまま)。就活の行から マイページを開く・IDコピー(メモの中の URL・ID も拾う)
+  - エンタメ: 作品一覧(探す＋種類。種類を押すと開く)→ 視聴中(大きいカード)→ 急ぎ → 今週見よう…の順
+  - 健康: 週の帯(7マス・押すとその日を直す)・グラフ(歩数/睡眠/体重/筋トレ × 週/月/年)・振り返り(期間のまとめ・前との比べ・週ごと/月ごとの表)
+  - 全体: まとまりはタップで開け閉め(`core.js` の `Fold`、開け閉めは端末ごとに覚える)。状態の色を統一(期限切れ=赤・今日=オレンジ・あと数日=黄、配信終了は「あと○日」の札)
+  - Muse: `muse-bridge` に `fn:"health"`(list/set。体重・睡眠・筋トレ・歩数の取り込み)と `fn:"entame_poster"`(missing/set。表紙が無い作品だけ埋める)
 - ポスター: `tools/find-posters.py`(Wikipedia の画像。外れたものは手で消した)。画面の「画像を探す」でも取れる
 - 構成の決まり: `supabase/`(適用した順のSQL)
 

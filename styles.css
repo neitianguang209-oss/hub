@@ -17,11 +17,11 @@
   --c-health: light-dark(#4fae8b, #7fd0b0);
   --c-set: light-dark(#8f8a99, #b1abbb);
 
-  /* 期限の色: 今日=赤系 / 明日=橙 / 今週=黄 / それ以降=灰 */
-  --d-late: light-dark(#d9534f, #ff8a80);
-  --d-today: light-dark(#e8667a, #ff97a6);
-  --d-tmr: light-dark(#ec9a4c, #f6b77a);
-  --d-week: light-dark(#d6b23c, #e7cd6c);
+  /* 状態の色(v6でハブ全体を統一): 期限切れ=赤 / 今日=オレンジ / 明日・あと数日=黄 / 今週=黄緑 / それ以降=灰 */
+  --d-late: light-dark(#d64541, #ff8a80);
+  --d-today: light-dark(#ec7a1f, #ffa65c);
+  --d-tmr: light-dark(#d9a21b, #f0c75a);
+  --d-week: light-dark(#8ca83a, #b5cf6a);
   --d-later: light-dark(#a8a0a6, #8f878d);
 
   /* リストの色(固定) */
@@ -32,6 +32,12 @@
   --l-want: light-dark(#e3a04f, #f2bd7c);
   --l-food: light-dark(#7cb45a, #a3d488);
   --l-goods: light-dark(#c98bb8, #e2abd4);
+
+  /* 健康のグラフ(項目ごとに1色) */
+  --h-steps: light-dark(#4fae8b, #7fd0b0);
+  --h-sleep: light-dark(#7c8fd6, #a7b5f0);
+  --h-weight: light-dark(#e3a04f, #f2bd7c);
+  --h-workout: light-dark(#e57f94, #f29bb0);
 
   --tc: var(--c-todo);
   --tc-soft: color-mix(in srgb, var(--tc) 14%, var(--card));
@@ -286,3 +292,105 @@ select { appearance: none; -webkit-appearance: none; background-image: linear-gr
   .stat b { font-size: 18px; }
   .metric .v { font-size: 22px; }
 }
+
+/* ===== v6 ===== */
+/* 期限切れ・今日の札は色を塗りつぶし(数字を読まなくても分かるように) */
+.tag.due.late, .tag.due.today { background: var(--c); color: #fff; }
+.tag.solid.due.tmr { color: light-dark(#3d3236, #221d26); }
+
+/* タップで開け閉め */
+.fold { padding: 4px 16px; }
+.fold.open { padding-bottom: 14px; }
+.fold-h { display: flex; align-items: center; gap: 8px; }
+.fold-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 46px; text-align: left; font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+.fold-t small { font-size: 12px; font-weight: 400; color: var(--ink3); margin-left: 6px; }
+.fold-h .more-link { font-size: 12px; color: var(--tc-ink); flex: none; min-height: 40px; display: inline-flex; align-items: center; }
+.chev { flex: none; width: 9px; height: 9px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.15s; }
+.fold.open .chev { transform: rotate(-135deg) translate(-1px, -1px); }
+.fold-b > .mini:first-child { border-top: 0; }
+.sec-title small { font-weight: 400; margin-left: 2px; }
+.sec-title .more-link { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--tc-ink); min-height: 36px; }
+.grp .more-link { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--tc-ink); }
+button.stat:active { transform: scale(0.98); }
+a.stat-row { color: inherit; }
+
+/* リストの並べ替え */
+.subtabs .sort { flex: none; min-height: 38px; padding: 6px 12px; border-radius: 19px; font-size: 12.5px; color: var(--ink3); border: 1.5px dashed var(--line); }
+.orderrow { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.orderrow:first-child { border-top: 0; }
+.orderrow .grow { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.orderrow .sw { width: 12px; height: 12px; border-radius: 50%; background: var(--lc); }
+.orderrow .btn { min-width: 44px; padding: 4px 0; }
+
+/* メモの中のURL・ID */
+.links { display: flex; flex-direction: column; gap: 6px; }
+.linkrow { display: flex; align-items: center; gap: 6px; background: var(--card); border-radius: var(--r-s); padding: 6px 8px 6px 12px; font-size: 13px; }
+.linkrow a.grow { color: var(--tc-ink); text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linkrow .btn { flex: none; }
+a.copybtn { text-decoration: none; }
+
+/* 視聴中: 横に広い大きめのカード */
+.wcards { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 4px 16px 10px; scrollbar-width: none; }
+.wcards::-webkit-scrollbar { display: none; }
+.wcard { flex: none; width: 86%; scroll-snap-align: center; display: flex; flex-direction: column; gap: 10px; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px; border-left: 4px solid var(--tc); }
+.wcards.one .wcard { width: 100%; }
+.wcard-main { display: flex; gap: 14px; text-align: left; align-items: flex-start; }
+.wcard-main .ttl { display: block; font-weight: 700; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.wcard-main .meta { display: block; font-size: 12px; color: var(--ink3); margin: 2px 0 6px; }
+.wcard-main .bar { margin-top: 8px; }
+.wcard .seen { align-self: stretch; min-height: 44px; }
+
+/* 健康: 週の帯 */
+.strip { padding: 8px 10px 10px; }
+.strip-h { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; text-align: center; }
+.strip-h .iconbtn { font-size: 22px; color: var(--ink2); }
+.strip-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.sday { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 7px; border-radius: 10px; background: var(--bg2); min-height: 64px; }
+.sday .wd { font-size: 10.5px; color: var(--ink3); }
+.sday b { font-size: 15px; }
+.sday.today { outline: 2px solid var(--tc); outline-offset: -2px; }
+.sday.on { background: var(--tc-soft); }
+.sday:disabled { opacity: 0.35; }
+.sday .dots { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 3px; }
+.sday .dots i, .legend i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent); }
+.sday .dots i.y { background: var(--c); border-color: var(--c); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend i { display: inline-block; background: var(--c); border-color: var(--c); }
+
+/* 健康: グラフ */
+.seg.kinds { margin-bottom: 8px; }
+.period { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.period-nav { display: flex; align-items: center; text-align: center; font-size: 13px; font-weight: 700; }
+.period-nav .iconbtn { font-size: 22px; }
+.chart { position: relative; display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 14px; border-bottom: 1px solid var(--line); }
+.chart.month { gap: 2px; }
+.chart.year { gap: 6px; }
+.chart .cb { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
+.chart .cb i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--c) 60%, var(--card)); }
+.chart .cb.cur i { background: var(--c); }
+.chart .cb.z i { background: transparent; }
+.chart .cb:disabled { opacity: 1; cursor: default; }
+.chart .avg { position: absolute; left: 0; right: 0; border-top: 1.5px dashed color-mix(in srgb, var(--c) 70%, var(--ink3)); pointer-events: none; }
+.chart .avg em { position: absolute; right: 0; top: -17px; font-style: normal; font-size: 10.5px; color: var(--ink2); background: var(--card); padding: 0 4px; border-radius: 4px; }
+.chart-x { display: flex; gap: 4px; font-size: 10.5px; color: var(--ink3); margin-top: 3px; }
+.chart-x.month { gap: 2px; }
+.chart-x.year { gap: 6px; }
+.chart-x span { flex: 1; text-align: center; min-width: 0; white-space: nowrap; }
+
+/* 健康: 振り返り */
+.review { display: grid; grid-template-columns: 1fr; gap: 0; margin: 6px 0; }
+.review > div { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.review > div:first-child { border-top: 0; }
+.review .k { width: 3.5em; flex: none; color: var(--ink2); font-size: 12.5px; }
+.review .v { font-weight: 600; }
+.review .v small { font-weight: 400; font-size: 12px; margin-left: 4px; color: var(--ink3); }
+.review .up { color: var(--ok); }
+.review .down { color: var(--d-tmr); }
+h4.sub { font-size: 12.5px; color: var(--ink2); margin: 14px 0 4px; }
+.tbl-wrap { overflow-x: auto; margin: 0 -4px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th { font-weight: 600; color: var(--ink3); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl th:first-child, .tbl td:first-child { text-align: left; }
+.days .mini { width: 100%; }

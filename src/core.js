@@ -148,3 +148,35 @@ export function Sheet({ title, onClose, children }) {
     </div>
   </div>`;
 }
+
+// タップで開け閉めするまとまり(v6)。開け閉めはこの端末に覚える。最初はよく使うものだけ開いておく
+const FOLD_KEY = 'hub:fold';
+export function Fold({ id, title, right, count, open: defOpen = true, tc, children }) {
+  const [open, setOpen] = React.useState(() => { const v = lsJson(FOLD_KEY, {})[id]; return v == null ? defOpen : v; });
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    lsSet(FOLD_KEY, JSON.stringify({ ...lsJson(FOLD_KEY, {}), [id]: next }));
+  };
+  return html`<section class=${'card fold' + (open ? ' open' : '')} style=${tc ? { '--tc': tc } : null}>
+    <div class="fold-h"><button class="fold-t" aria-expanded=${open} onClick=${toggle}><span class="dot"></span><span class="grow">${title}${count != null && html`<small class="num">${count}</small>`}</span><span class="chev" aria-hidden="true"></span></button>${right}</div>
+    ${open && html`<div class="fold-b">${children}</div>`}
+  </section>`;
+}
+
+// メモの中の URL を押せるように・コピーできるようにする(就活のマイページなど)
+const URL_RE = /https?:\/\/[^\s<>"'）」』】]+/g;
+const ID_RE = /(?:ログイン|マイページ|会員|受験|応募者)?\s*ID\s*[:：]\s*([A-Za-z0-9@._\-]+)/gi;
+export const findUrls = (text) => [...new Set(String(text || '').match(URL_RE) || [])].map((u) => u.replace(/[.,、。)]+$/, ''));
+export const findIds = (text) => [...new Set([...String(text || '').matchAll(ID_RE)].map((m) => m[1]))];
+export function LinkList({ text, url, id, toast }) {
+  const urls = [...new Set([...(url ? [url] : []), ...findUrls(text)])];
+  const ids = [...new Set([...(id ? [id] : []), ...findIds(text)])];
+  if (!urls.length && !ids.length) return null;
+  const cp = async (v, what) => toast({ text: (await copyText(v)) ? `${what}をコピーしました` : 'コピーできませんでした' });
+  return html`<div class="links">
+    ${urls.map((u) => html`<div class="linkrow" key=${u}><a class="grow" href=${u} target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\//, '').slice(0, 60)}</a>
+      <a class="btn small soft" href=${u} target="_blank" rel="noopener noreferrer">開く</a><button type="button" class="btn small" onClick=${() => cp(u, 'URL')}>コピー</button></div>`)}
+    ${ids.map((v) => html`<div class="linkrow" key=${'id' + v}><span class="grow">ID：<b>${v}</b></span><button type="button" class="btn small" onClick=${() => cp(v, 'ID')}>コピー</button></div>`)}
+  </div>`;
+}

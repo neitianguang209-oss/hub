@@ -9,6 +9,7 @@ import { HealthTab, healthExport } from './health/index.js';
 import { Notify } from './notify.js';
 import * as todoStore from './todo/store.js';
 import * as entameStore from './entame/store.js';
+import * as prefs from './prefs.js';
 import { urgent } from './entame/logic.js';
 
 const TABS = [
@@ -109,7 +110,7 @@ function App() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   // 裏でも読み込んでおく(しるしと「きょう」のため)
-  useEffect(() => { if (hasKey) { todoStore.load(); entameStore.load(); } }, [hasKey]);
+  useEffect(() => { if (hasKey) { todoStore.load(); entameStore.load(); prefs.load(); } }, [hasKey]);
   const tab = TABS.find((t) => t.id === route.tab);
   useEffect(() => { document.documentElement.dataset.tab = route.tab; }, [route.tab]);
   return html`<div class="shell">

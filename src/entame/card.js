@@ -22,8 +22,9 @@ export function SvcTags({ w, t, rental = false }) {
 export function untilTag(u, t) {
   if (!u) return null;
   const n = daysBetween(t, u.until);
-  const cls = n <= 0 ? 'today' : n <= 3 ? 'tmr' : n <= 7 ? 'week' : 'later';
-  return html`<span class=${'tag solid due ' + cls}>${dateShort(u.until)}まで${n <= 7 ? `・あと${n}日` : ''}</span>`;
+  // 色はハブ全体と同じ: 今日まで=赤 / あと3日以内=オレンジ / 1週間以内=黄 / それ以降=灰。「あと○日」を札にする
+  const cls = n <= 0 ? 'late' : n <= 3 ? 'today' : n <= 7 ? 'tmr' : 'later';
+  return html`<span class=${'tag solid due ' + cls}>${n <= 0 ? '今日まで' : n <= 7 ? `あと${n}日` : `${dateShort(u.until)}まで`}</span>`;
 }
 
 export function WorkRow({ w, t, onOpen, onSeen, sub, urg, rec }) {

@@ -1,12 +1,13 @@
-// エンタメタブ: 探す → 急ぎ → 今週見よう → 今月の5作品 → 進み具合・シリーズ → 一覧
+// エンタメタブ(v6): 作品一覧(探す＋種類) → 視聴中(大きいカード) → 急ぎ → 今週見よう → 今月の5作品 → 進み具合・シリーズ
+// 一覧より下はタップで開け閉めできる
 import React, { useEffect, useMemo, useState } from 'react';
-import { html, today, daysBetween, dateShort, monthOf, lsJson, lsSet, useToast, Ring, Bar, weekStart } from '../core.js';
+import { html, today, daysBetween, dateShort, monthOf, lsJson, lsSet, useToast, Ring, Bar, weekStart, Fold } from '../core.js';
 import {
   SERVICES, SVC, CATS, MONTHLY_TARGET, catOf, isSub, byImportance, monthPicks, watchedIn, matches, matchScore,
   urgent, isRec, seriesProgress, genresOf,
 } from './logic.js';
 import * as store from './store.js';
-import { WorkRow, Poster, useSeenFlow, untilTag } from './card.js';
+import { WorkRow, Poster, useSeenFlow, untilTag, SvcTags } from './card.js';
 import { Icon } from '../icons.js';
 import { Detail, AddWork } from './detail.js';
 import { Month } from './month.js';
@@ -65,17 +66,34 @@ function Shelf({ items, onOpen, empty }) {
     <${Poster} w=${w} /><span class="ttl">${w.title}</span>${sub && html`<span class="fine">${sub}</span>`}</button>`)}</div>`;
 }
 
+// 視聴中: 横に広い大きめのカード。いちばん上に置く
+function Watching({ works, t, urgMap, onOpen, onSeen }) {
+  if (!works.length) return null;
+  return html`<section class="watching">
+    <h2 class="sec-title"><span class="dot"></span>視聴中<small class="fine">${works.length}作品</small></h2>
+    <div class=${'wcards' + (works.length === 1 ? ' one' : '')}>${works.map((w) => {
+      const u = urgMap.get(w.id);
+      return html`<div class="wcard" key=${w.id}>
+        <button class="wcard-main" onClick=${() => onOpen(w.id)}><${Poster} w=${w} cls="big" />
+          <span class="grow"><span class="ttl">${w.title}</span>
+            <span class="meta">${CATS[catOf(w)]}${w.watch_target > 1 ? `・${w.watched_count}/${w.watch_target}` : ''}</span>
+            <span class="tags">${u && untilTag(u, t)}<${SvcTags} w=${w} t=${t} /></span>
+            ${w.watch_target > 1 && html`<${Bar} n=${w.watched_count} d=${w.watch_target} />`}</span></button>
+        <button class="seen" onClick=${() => onSeen(w)}>${w.watch_target > 1 ? '＋1 見た' : '見た'}</button>
+      </div>`;
+    })}</div></section>`;
+}
+
 const SORT_NOTE = '視聴中 → おすすめ → そのほか';
-function List({ works, t, pickIds, urgMap, onOpen, onSeen, initSeries }) {
+function List({ works, t, pickIds, urgMap, onOpen, onSeen, initSeries, cat }) {
   const saved = useMemo(() => lsJson('hub:entame:view2', {}), []);
-  const [cat, setCat] = useState(saved.cat || '');
   const [genre, setGenre] = useState('');
   const [svc, setSvc] = useState(saved.svc || '');
   const [hideSeen, setHideSeen] = useState(saved.hideSeen ?? true);
   const [series, setSeries] = useState(initSeries || '');
   const [limit, setLimit] = useState(30);
   useEffect(() => setSeries(initSeries || ''), [initSeries]);
-  useEffect(() => { lsSet('hub:entame:view2', JSON.stringify({ cat, svc, hideSeen })); setLimit(30); }, [cat, svc, hideSeen, genre, series]);
+  useEffect(() => { lsSet('hub:entame:view2', JSON.stringify({ svc, hideSeen })); setLimit(30); }, [cat, svc, hideSeen, genre, series]);
   useEffect(() => setGenre(''), [cat]);
   const base = works.filter((w) => !w.hidden && (!cat || catOf(w) === cat));
   const gcount = new Map();
@@ -88,7 +106,6 @@ function List({ works, t, pickIds, urgMap, onOpen, onSeen, initSeries }) {
   const hidden = works.filter((w) => w.hidden);
   return html`<section>
     <div class="filters">
-      <div class="seg" role="group" aria-label="種類">${[['', 'すべて'], ...Object.entries(CATS)].map(([k, l]) => html`<button key=${k} class=${cat === k ? 'on' : ''} aria-pressed=${cat === k} onClick=${() => setCat(k)}>${l}</button>`)}</div>
       <div class="chips" role="group" aria-label="配信サービス">
         <button class=${'chip' + (!svc ? ' on' : '')} onClick=${() => setSvc('')}>全サービス</button>
         ${SERVICES.map(([k, l]) => html`<button key=${k} class=${'chip' + (svc === k ? ' on' : '')} onClick=${() => setSvc(svc === k ? '' : k)}>${l}で見れる</button>`)}
@@ -116,6 +133,9 @@ export function EntameTab({ page }) {
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(null);
   const [series, setSeries] = useState('');
+  // 作品一覧の種類。null は閉じている(押すと開く・もう一度押すと閉じる)
+  const [cat, setCat0] = useState(() => lsJson('hub:entame:cat', null));
+  const setCat = (c) => { setCat0(c); lsSet('hub:entame:cat', JSON.stringify(c)); };
   const [toast, toastView] = useToast();
   const works = s.works;
   const visible = works.filter((w) => !w.hidden);
@@ -131,6 +151,7 @@ export function EntameTab({ page }) {
   const month = watchedIn(s.log, monthOf(t));
   const sp = seriesProgress(works);
   const plans = (s.plans || []).filter((p) => p.until && p.until >= t);
+  const watching = visible.filter((w) => w.status === 'watching').sort(byImportance(t));
   const common = { t, onOpen: setOpenId, onSeen: seen };
   const top = html`<header class="top">${page ? html`<a class="back" href="#/entame">‹ 戻る</a>` : ''}
     <h1>${page === 'month' ? '今月の更新' : page === 'cal' ? '見た記録' : 'エンタメ'}</h1>
@@ -143,37 +164,41 @@ export function EntameTab({ page }) {
       : page === 'month' ? html`<${Month} works=${visible} log=${s.log} history=${s.history} picks=${picks} ...${common} />`
       : page === 'cal' ? html`<${WatchCalendar} works=${works} log=${s.log} ...${common} />`
       : html`
-      <${Search} works=${works} ...${common} onAdd=${(c) => setAdding(c)} />
+      <section id="works">
+        <h2 class="sec-title"><span class="dot"></span>作品一覧<small class="fine">${visible.length}作品</small><button class="more-link" onClick=${() => setAdding({ title: '' })}>＋作品を足す</button></h2>
+        <${Search} works=${works} ...${common} onAdd=${(c) => setAdding(c)} />
+        <div class="seg" role="group" aria-label="種類で一覧を開く">${[['', 'すべて'], ...Object.entries(CATS)].map(([k, l]) => html`<button key=${k} class=${cat === k ? 'on' : ''} aria-pressed=${cat === k} onClick=${() => setCat(cat === k ? null : k)}>${l}<small class="num"> ${k ? visible.filter((w) => catOf(w) === k).length : ''}</small></button>`)}</div>
+        ${cat == null ? html`<p class="fine">種類を押すと一覧が開きます(もう一度押すと閉じます)。</p>`
+          : html`<${List} works=${works} cat=${cat} pickIds=${pickIds} urgMap=${urgMap} initSeries=${series} ...${common} />
+            <button class="btn wide soft" onClick=${() => setCat(null)}>一覧を閉じる</button>`}
+      </section>
 
-      ${(urg.length > 0 || plans.length > 0) && html`<section class="card" style=${{ '--tc': 'var(--d-today)' }}>
-        <h3><span class="dot"></span>急ぎ：配信が終わる順</h3>
+      <${Watching} works=${watching} urgMap=${urgMap} ...${common} />
+
+      ${(urg.length > 0 || plans.length > 0) && html`<${Fold} id="entame-urgent" tc="var(--d-today)" title="急ぎ：配信が終わる順" count=${urg.length}>
         ${plans.map((p) => html`<p class="fine" key=${p.service}>${SVC[p.service]}の${p.note || '契約'}は${dateShort(p.until)}まで（あと${daysBetween(t, p.until)}日）</p>`)}
         ${urg.slice(0, 6).map((u) => html`<button class="mini" key=${u.w.id} onClick=${() => setOpenId(u.w.id)}>
           <${Poster} w=${u.w} /><span class="grow"><span class="ttl">${u.w.title}</span><span class="fine">${SVC[u.service]}・${u.why}</span></span>${untilTag(u, t)}</button>`)}
         ${urg.length > 6 && html`<p class="fine">ほか${urg.length - 6}作品（一覧の札で分かります）</p>`}
         ${!urg.length && html`<p class="muted">期限つきで見られる作品はありません。</p>`}
-      </section>`}
+      <//>`}
 
-      <section class="card"><h3><span class="dot"></span>今週見よう<span class="more-link">${week.length}本</span></h3>
-        <${Shelf} items=${week.map((w) => ({ w, sub: w.status === 'watching' ? '視聴中' : '' }))} onOpen=${setOpenId} empty="作品を開いて「今週見よう」を押すと、ここに並びます。" /></section>
+      <${Fold} id="entame-week" title="今週見よう" count=${week.length}>
+        <${Shelf} items=${week.map((w) => ({ w, sub: w.status === 'watching' ? '視聴中' : '' }))} onOpen=${setOpenId} empty="作品を開いて「今週見よう」を押すと、ここに並びます。" /><//>
 
-      <section class="card"><h3><span class="dot"></span>今月見るべき5作品<a class="more-link" href="#/entame/month">今月の更新 ›</a></h3>
-        <${Shelf} items=${picks.map((p) => ({ w: p.w, sub: p.reason }))} onOpen=${setOpenId} empty="今月の候補はありません。" /></section>
+      <${Fold} id="entame-month" open=${false} title="今月見るべき5作品" right=${html`<a class="more-link" href="#/entame/month">今月の更新 ›</a>`}>
+        <${Shelf} items=${picks.map((p) => ({ w: p.w, sub: p.reason }))} onOpen=${setOpenId} empty="今月の候補はありません。" /><//>
 
-      <section class="card"><h3><span class="dot"></span>進み具合</h3>
+      <${Fold} id="entame-progress" open=${false} title="進み具合">
         <div class="rings">
           <${Ring} n=${month} d=${MONTHLY_TARGET} label="今月見た本数" />
           <${Ring} n=${sAll.filter((w) => w.status === 'watched').length} d=${sAll.length} label="Sランク" />
           <${Ring} n=${visible.filter((w) => w.status === 'watched').length} d=${visible.length} label="ぜんぶ" />
-        </div></section>
+        </div><//>
 
-      ${sp.length > 0 && html`<section class="card"><h3><span class="dot"></span>シリーズ</h3>
-        ${sp.slice(0, 8).map((x) => html`<button class="series" key=${x.name} onClick=${() => { setSeries(x.name); setTimeout(() => document.getElementById('works')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
-          <span class="ttl">${x.name}</span><b class="num">${x.n}/${x.d}</b><${Bar} n=${x.n} d=${x.d} /></button>`)}</section>`}
-
-      <h2 class="sec-title" id="works"><span class="dot"></span>作品一覧</h2>
-      <${List} works=${works} pickIds=${pickIds} urgMap=${urgMap} initSeries=${series} ...${common} />
-      <button class="btn wide" onClick=${() => setAdding({ title: '' })}><${Icon} name="plus" size=${16} />作品を足す</button>`}
+      ${sp.length > 0 && html`<${Fold} id="entame-series" open=${false} title="シリーズ" count=${sp.length}>
+        ${sp.slice(0, 8).map((x) => html`<button class="series" key=${x.name} onClick=${() => { setSeries(x.name); if (cat == null) setCat(''); setTimeout(() => document.getElementById('works')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
+          <span class="ttl">${x.name}</span><b class="num">${x.n}/${x.d}</b><${Bar} n=${x.n} d=${x.d} /></button>`)}<//>`}`}
     ${open && html`<${Detail} key=${openId} w=${open} log=${s.log} t=${t} onClose=${() => setOpenId(null)} toast=${toast} onSeen=${seen} />`}
     ${adding && html`<${AddWork} seed=${adding} onClose=${(w) => { setAdding(null); if (w) setOpenId(w.id); }} toast=${toast} />`}
     ${rateView}

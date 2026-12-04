@@ -1,6 +1,6 @@
 // 就活の締切。正本は就活アプリ。ここで済みにすると、就活アプリと Google ToDo にも反映される
 import React, { useState } from 'react';
-import { html, daysBetween, dateShort, Sheet, dueClass } from '../core.js';
+import { html, daysBetween, dateShort, Sheet, dueClass, findUrls, findIds, LinkList, copyText } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 
@@ -37,10 +37,19 @@ export function Jobs({ jobs, t, loading, toast }) {
     try { await store.jobAdd(f); toast({ text: '締切を足しました（就活アプリにも入ります）' }); setF({ company: '', title: 'ES提出', due: '', time: '' }); setAdding(false); } catch (err) { setMsg(err.message); }
     setBusy(null);
   };
-  const row = (j) => html`<div class="todo" key=${j.id} style=${{ '--lc': 'var(--l-job)' }}>
+  // 右側: マイページを開く・IDをコピー(就活アプリと同じく、行から直接)
+  const row = (j) => {
+    const url = j.url || findUrls(j.notes)[0];
+    const id = j.mypage_id || findIds(j.notes)[0];
+    return html`<div class="todo" key=${j.id} style=${{ '--lc': 'var(--l-job)' }}>
     <button class="check" disabled=${busy === j.id} onClick=${() => done(j)} aria-label=${`「${j.title}」を済みにする`}><i></i></button>
     <button class="todo-body" onClick=${() => setOpenId(j.id)}><span class="ttl">${j.title}</span>
-      <span class="tags"><span class=${'tag c due ' + dueClass(j.due, t)}>${when(j, t)}</span></span></button></div>`;
+      <span class="tags"><span class=${'tag c due ' + dueClass(j.due, t)}>${when(j, t)}</span></span></button>
+    ${(url || id) && html`<div class="side">
+      ${url && html`<a class="copybtn" style=${{ color: 'var(--l-job)' }} href=${url} target="_blank" rel="noopener noreferrer" aria-label=${`「${j.title}」のマイページを開く`}><${Icon} name="right" size=${20} />開く</a>`}
+      ${id && html`<button class="copybtn" style=${{ color: 'var(--l-job)' }} onClick=${async () => toast({ text: (await copyText(id)) ? `IDをコピーしました：${id}` : 'コピーできませんでした' })} aria-label=${`「${j.title}」のIDをコピー`}><${Icon} name="copy" size=${20} />ID</button>`}
+    </div>`}</div>`;
+  };
 
   return html`<div>
     <button class="btn wide" onClick=${() => setAdding(!adding)}><${Icon} name="plus" size=${16} />締切を足す</button>
@@ -57,8 +66,7 @@ export function Jobs({ jobs, t, loading, toast }) {
     ${open && html`<${Sheet} title=${open.title} onClose=${() => setOpenId(null)}>
       <div class="form">
         <p>${when(open, t)}</p>
-        ${open.mypage_id && html`<p>ID：${open.mypage_id}　<button class="link" onClick=${() => navigator.clipboard?.writeText(open.mypage_id).then(() => toast({ text: 'IDをコピーしました' }))}>コピー</button></p>`}
-        ${open.url && html`<a class="btn" href=${open.url} target="_blank" rel="noopener noreferrer">マイページを開く</a>`}
+        <${LinkList} text=${open.notes} url=${open.url} id=${open.mypage_id} toast=${toast} />
         ${open.notes && html`<p class="muted pre">${open.notes}</p>`}
         <p class="fine">${open.source}の記録</p>
         <button class="btn primary" disabled=${busy === open.id} onClick=${() => done(open)}>済みにする</button>

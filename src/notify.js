@@ -1,10 +1,11 @@
-// 通知(Web Push)。毎朝7時半ごろ、期限切れ・今日の ToDo、配信終了が近い作品、健康の記録忘れをまとめて1通。
+// 通知(Web Push)。毎朝7時半ごろ、ToDo・エンタメ・健康をそれぞれ別の通知で(題がセクション名なので、どこからか一目で分かる)。
+// ToDo のどのリストを通知するかは全端末共通で、ToDo タブの「並べ替え」から選ぶ
 // iPhone は「ホーム画面に追加」したハブから開いたときだけ使える(iOS 16.4 以降)
 import React, { useEffect, useState } from 'react';
 import { html, rpc, lsJson, lsSet } from './core.js';
 
 const VAPID = 'BEnjTiefjD90bvuBP3npAKUZzclRv8XmLKRIxTfAOt8KlcDi1UQIT1HZ3OQalLbbxGuxAHAn6HtZkm9H7cTFMI8';
-const PREFS = [['todo', 'ToDo の期限(期限切れ・今日)と今日の掃除'], ['entame', '配信終了が3日以内の作品'], ['health', 'きのうの健康の記録がまだのとき']];
+const PREFS = [['todo', 'ToDo(期限切れ・今日まで・就活の締切)'], ['entame', 'エンタメ(配信終了が3日以内)'], ['health', '健康(きのうの記録がまだ)']];
 const key = (s) => {
   const p = '='.repeat((4 - (s.length % 4)) % 4);
   const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
@@ -53,7 +54,7 @@ export function Notify() {
   };
   const test = async () => {
     const reg = await navigator.serviceWorker.ready;
-    reg.showNotification('ハブ', { body: '通知のテストです。届いていれば大丈夫です。', icon: 'icons/icon-192.png', tag: 'hub-test' });
+    reg.showNotification('ToDo', { body: '通知のテストです。題に「ToDo」「エンタメ」「健康」と出て、どこからの知らせか分かります。', icon: 'icons/icon-192.png', tag: 'hub-test' });
   };
   if (local) return html`<p class="muted">このPCの確認用の画面では通知は使いません(公開版で設定してください)。</p>`;
   if (!supported()) {
@@ -62,12 +63,13 @@ export function Notify() {
       : 'この端末・ブラウザは通知に対応していません。'}</p>`;
   }
   return html`<div>
-    <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ1通まとめて届きます。'}</p>
+    <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ届きます。'}ToDo・エンタメ・健康は別々の通知で届きます。</p>
     <div class="chips wrap">${PREFS.map(([k, l]) => html`<button key=${k} class=${'chip' + (prefs[k] ? ' on' : '')} aria-pressed=${!!prefs[k]} onClick=${() => toggle(k)}>${l}</button>`)}</div>
     <div class="btnrow" style=${{ marginTop: '10px' }}>
       ${sub ? html`<button class="btn" disabled=${busy} onClick=${off}>オフにする</button><button class="btn soft" onClick=${test}>テスト</button>`
         : html`<button class="btn primary" disabled=${busy} onClick=${on}>通知をオンにする</button>`}
     </div>
     ${msg && html`<p class="muted">${msg}</p>`}
+    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/todo">ToDo タブ</a>の「並べ替え」から選べます。</p>
   </div>`;
 }
