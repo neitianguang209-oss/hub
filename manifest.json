@@ -3,7 +3,7 @@
   "short_name": "進捗管理",
   "description": "自分用の進捗管理(ToDo・エンタメ・健康)",
   "lang": "ja",
-  "id": "./",
+  "id": "/hub/",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
