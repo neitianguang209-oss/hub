@@ -39,27 +39,36 @@ const parse = () => {
   return { tab: TABS.some((t) => t.id === tab) ? tab : 'todo', page: page || '' };
 };
 
+// 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
 function KeyGate({ onDone }) {
-  const [v, setV] = useState('');
-  const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async (e) => {
-    e.preventDefault();
-    if (!v.trim()) return;
-    setBusy(true); setMsg('');
-    try {
-      await rpc('todo_api', 'list', { status: 'open' }, v.trim());
-      setKey(v.trim()); onDone();
-    } catch (err) { setMsg(err.message); }
-    setBusy(false);
-  };
-  return html`<form class="card gate" onSubmit=${save}>
+  const open = async () => { if (await window.Aikotoba?.ask({ app: '進捗管理' })) onDone(); };
+  useEffect(() => { open(); }, []);
+  return html`<div class="card gate">
     <h2>合言葉を入れてください</h2>
-    <p class="muted">就活アプリ・家計簿と同じ合言葉です。この端末に覚えておきます。</p>
-    <input type="password" value=${v} onChange=${(e) => setV(e.target.value)} autocomplete="current-password" aria-label="合言葉" />
+    <p class="muted">どのアプリも同じ合言葉です。この端末で1回入れると覚えておきます。</p>
+    <button class="btn primary" onClick=${open}>合言葉を入れる</button>
+  </div>`;
+}
+
+// 合言葉で登録した端末の一覧。なくした端末はここで取り消す
+function Devices() {
+  const [list, setList] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = () => window.Aikotoba?.devices('list').then((d) => setList(d.devices || [])).catch((e) => setMsg(e.message === 'bad key' ? '合言葉を入れ直してください' : 'つながりませんでした'));
+  useEffect(() => { load(); }, []);
+  const remove = async (d) => {
+    if (!confirm(`「${d.label.replace(/^端末:/, '')}」を取り消しますか?
+その端末では、次に開いたときに合言葉が要ります。`)) return;
+    try { await window.Aikotoba.devices('remove', { id: d.id }); load(); } catch { setMsg('取り消せませんでした'); }
+  };
+  return html`<section class="card"><h3><span class="dot"></span>合言葉で入った端末</h3>
+    <p class="muted">どのアプリも同じ合言葉です。なくした端末や使わなくなった端末は取り消してください。</p>
     ${msg && html`<p class="warn">${msg}</p>`}
-    <button class="btn primary" disabled=${busy}>${busy ? '確認中…' : '保存して開く'}</button>
-  </form>`;
+    ${list && html`<ul class="dev-list">${list.map((d) => html`<li key=${d.id}>
+      <span>${d.label.replace(/^端末:/, '')}<small class="fine"> ${(d.created_at || '').slice(0, 10)}${d.me ? '・この端末' : ''}</small></span>
+      ${!d.me && html`<button class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
+    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: '進捗管理' })}>合言葉を入れ直す</button>
+  </section>`;
 }
 
 function Settings({ onKey }) {
@@ -79,8 +88,7 @@ function Settings({ onKey }) {
     <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
     <${Unsent} />
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
-    <section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">${getKey() ? 'この端末に保存されています。' : 'まだ入っていません。'}</p>
-      <button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れ直す</button></section>
+    ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
   </div>`;
 }
 

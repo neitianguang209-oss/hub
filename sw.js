@@ -1,8 +1,8 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v10';
+const CACHE_NAME = 'hub-v11';
 const APP_SHELL = [
-  './', './index.html', './manifest.json', './styles.css',
+  './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
   './src/todo/index.js', './src/todo/jobs.js', './src/todo/store.js', './src/todo/quick.js',
   './src/entame/index.js', './src/entame/logic.js', './src/entame/store.js', './src/entame/card.js', './src/entame/detail.js', './src/entame/month.js', './src/entame/cal.js',
