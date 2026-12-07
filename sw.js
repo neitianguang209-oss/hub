@@ -1,6 +1,6 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v7';
+const CACHE_NAME = 'hub-v8';
 const APP_SHELL = [
   './', './index.html', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
