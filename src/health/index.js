@@ -62,8 +62,8 @@ function Entry({ days, t, day, setDay, toast, formRef }) {
     setBusy(true);
     const sleep = f.sh === '' && f.sm === '' ? '' : String(Number(f.sh || 0) * 60 + Number(f.sm || 0));
     try {
-      await store.save({ day, steps: String(f.steps), sleep_min: sleep, weight: String(f.weight), workout: f.workout, workout_min: String(f.workout_min) });
-      toast({ text: `${dateShort(day)}の記録を保存しました` });
+      const r = await store.save({ day, steps: String(f.steps), sleep_min: sleep, weight: String(f.weight), workout: f.workout, workout_min: String(f.workout_min) });
+      toast({ text: r?.unsent ? `${dateShort(day)}の記録を端末にためました。つながったら送ります` : `${dateShort(day)}の記録を保存しました` });
     } catch (err) { toast({ text: err.message }); }
     setBusy(false);
   };

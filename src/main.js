@@ -1,4 +1,4 @@
-// ハブの枠: 下のボタンでタブを切り替える(左から ToDo・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
+// 進捗管理(旧ハブ)の枠: 下のボタンでタブを切り替える(左から ToDo・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today, daysBetween } from './core.js';
@@ -10,6 +10,7 @@ import { Notify } from './notify.js';
 import * as todoStore from './todo/store.js';
 import * as entameStore from './entame/store.js';
 import * as prefs from './prefs.js';
+import * as outbox from './outbox.js';
 import { urgent } from './entame/logic.js';
 
 const TABS = [
@@ -76,10 +77,23 @@ function Settings({ onKey }) {
     <header class="top"><h1>設定</h1></header>
     <section class="card"><h3><span class="dot"></span>通知</h3><${Notify} /></section>
     <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
+    <${Unsent} />
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
     <section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">${getKey() ? 'この端末に保存されています。' : 'まだ入っていません。'}</p>
       <button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れ直す</button></section>
   </div>`;
+}
+
+// 未送信(電波がなかったときに押したこと)。送れるまで端末に残る
+function Unsent() {
+  const [q, setQ] = useState(outbox.items);
+  const [msg, setMsg] = useState('');
+  useEffect(() => outbox.subscribe(setQ), []);
+  if (!q.length) return null;
+  const send = async () => { setMsg('送っています…'); const n = await outbox.flush(); setMsg(outbox.items().length ? `${n}件送りました。残りはつながったら送ります` : `${n}件送りました`); };
+  return html`<section class="card"><h3><span class="dot"></span>未送信 ${q.length}件</h3>
+    <p class="muted">電波がないときに押したことが、この端末にたまっています。つながると自動で送ります。</p>
+    <button class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
 }
 
 // 下のボタンのしるし: ToDo は期限切れ+今日、エンタメは配信終了が3日以内
@@ -110,7 +124,7 @@ function App() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   // 裏でも読み込んでおく(しるしと「きょう」のため)
-  useEffect(() => { if (hasKey) { todoStore.load(); entameStore.load(); prefs.load(); } }, [hasKey]);
+  useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); entameStore.load(); prefs.load(); }); } }, [hasKey]);
   const tab = TABS.find((t) => t.id === route.tab);
   useEffect(() => { document.documentElement.dataset.tab = route.tab; }, [route.tab]);
   return html`<div class="shell">

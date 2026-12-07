@@ -1,0 +1,4 @@
+-- 進捗管理(旧ハブ) v7 — 2026-12-07 に適用済み(migration hub_v7_todo_move_and_done_order)
+-- 1) todo_set: list_name を渡すと別のリストへ移せる(本人のみ。移せるのは To Doリスト/作りたい・直したい/欲しいもの/掃除/食材/日用品)
+-- 2) todo_list: status='done' のときは、新しく終えた順に並べる(300件の上限で古いものから切れるように)
+-- 本文は Supabase の関数定義が正本(select pg_get_functiondef('public.todo_set'::regproc) で読める)

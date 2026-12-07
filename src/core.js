@@ -1,4 +1,4 @@
-// ハブ全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
+// 進捗管理(旧ハブ)全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
 import React from 'react';
 import htm from 'htm';
 
@@ -25,7 +25,7 @@ export function takeKeyFromUrl() {
   if (!m) return;
   lsSet(KEY_NAME, decodeURIComponent(m[1]));
   const rest = location.hash.replace(/[#&]k=[^&]+/, '').replace(/^#&/, '#');
-  history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest));
+  window.history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest));
 }
 export const getKey = () => lsGet(KEY_NAME) || '';
 export const setKey = (k) => lsSet(KEY_NAME, k || null);

@@ -1,5 +1,6 @@
 // 健康の記録(歩数・睡眠・筋トレ・体重)。正本は Supabase の hub_health(1日1行)
 import { rpc, lsSet, lsJson, today, addDays, weekStart } from '../core.js';
+import * as outbox from '../outbox.js';
 
 const CACHE = 'hub:health';
 let state = { days: [], syncedAt: null, loading: false, error: '', ...lsJson(CACHE, {}) };
@@ -18,18 +19,38 @@ export async function load(force = true) {
   if (state.loading || (!force && Date.now() - lastLoad < 30000)) return;
   lastLoad = Date.now();
   set({ loading: true });
+  if (outbox.pendingFor('health_set').length) await outbox.flush();
   try {
     const d = await rpc('hub_api', 'health');
+    // まだ送れていない日の記録は、端末の分を見せる
+    const un = new Map(outbox.pendingFor('health_set').map((it) => [it.args.day, it.args]));
+    const days = d.days.filter((x) => !un.has(x.day)).concat([...un.values()].map((f) => asRow(f, d.days.find((x) => x.day === f.day)))).sort((a, b) => b.day.localeCompare(a.day));
     if (!d.days.length && state.days.length) set({ loading: false, error: 'サーバーが空でした。端末の控えを表示しています。' });
-    else set({ days: d.days, syncedAt: new Date().toISOString(), loading: false, error: '' });
+    else set({ days, syncedAt: new Date().toISOString(), loading: false, error: '' });
   } catch (e) { set({ loading: false, error: e.message }); }
 }
 
+const putDay = (row) => set({ days: [row, ...state.days.filter((x) => x.day !== row.day)].sort((a, b) => b.day.localeCompare(a.day)), error: '' });
+// 画面に出す形(空欄は記録なし)
+const asRow = (f, old = {}) => {
+  const n = (v) => (v === '' || v == null ? null : Number(v));
+  return { ...old, day: f.day, steps: n(f.steps), sleep_min: n(f.sleep_min), weight: n(f.weight), workout: f.workout || null, workout_min: n(f.workout_min), source: 'app', unsent: true };
+};
+// 電波がないときは端末にためて、つながったら送る(v7)
 export async function save(fields) {
-  const d = await rpc('hub_api', 'health_set', fields);
-  set({ days: [d.day, ...state.days.filter((x) => x.day !== d.day.day)].sort((a, b) => b.day.localeCompare(a.day)), error: '' });
-  return d.day;
+  try {
+    const d = await rpc('hub_api', 'health_set', fields);
+    putDay(d.day);
+    return d.day;
+  } catch (e) {
+    if (!outbox.isNetErr(e)) throw e;
+    outbox.enqueue('health_set', 'hub_api', 'health_set', fields);
+    const row = asRow(fields, state.days.find((x) => x.day === fields.day));
+    putDay(row);
+    return row;
+  }
 }
+outbox.register('health_set', { done: (it, d) => d?.day && putDay(d.day), fail: (it, e) => set({ error: `${it.args.day}の記録を送れませんでした(${e.message})` }) });
 
 // 週の平均(記録のある日だけで割る)。筋トレは回数
 export function weekStats(days, from) {

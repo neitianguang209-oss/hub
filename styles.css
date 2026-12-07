@@ -394,3 +394,27 @@ h4.sub { font-size: 12.5px; color: var(--ink2); margin: 14px 0 4px; }
 .tbl td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .days .mini { width: 100%; }
+
+/* ===== v7(進捗管理) ===== */
+/* 右下の「＋」: どの画面からでも1行で足せる */
+.fab { position: fixed; right: max(16px, calc(50% - 264px)); bottom: calc(var(--tabh) + 16px); z-index: 9; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--tc); color: var(--on-tc); box-shadow: 0 4px 14px color-mix(in srgb, var(--tc) 45%, transparent), var(--shadow); }
+.fab:active { transform: scale(0.94); }
+.lbl { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 4px; }
+/* 期限: すぐ選べるボタン */
+.duepick .chips { padding: 0; }
+.duepick .chip small { font-weight: 400; opacity: 0.8; }
+.datechip { position: relative; display: inline-flex; align-items: center; overflow: hidden; }
+.datechip input { position: absolute; inset: 0; opacity: 0; min-height: 0; padding: 0; border: 0; cursor: pointer; }
+.adder-opt.col { flex-direction: column; align-items: stretch; gap: 4px; white-space: normal; }
+/* 未送信 */
+.warnchip { background: color-mix(in srgb, var(--d-tmr) 18%, var(--card)); border-color: var(--d-tmr); color: light-dark(#7a5a00, #f0c75a); font-weight: 700; flex: none; }
+.todo.unsent .ttl::after { content: ''; }
+/* 明日へ */
+.copybtn.snooze { color: var(--d-today); }
+/* 前に買ったもの */
+.again { margin: 8px 0 4px; }
+.again .chip { color: var(--ink); }
+.preview .todo { pointer-events: none; }
+.preview .todo-body { min-height: 48px; padding: 8px 4px 8px 0; }
+/* 探す画面の入力 */
+.sheet .searchbox { margin-top: 0; }
