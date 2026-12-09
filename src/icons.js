@@ -15,7 +15,11 @@ const P = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5h4',
-  cart: 'M3 4h2.5l2.2 11h10.6l2-8H7M9.5 19.5a1 1 0 1 0 0 .1M17 19.5a1 1 0 1 0 0 .1',
+  play: 'M8 5.5v13l10.5-6.5z',
+  flag: 'M7 4h10v16l-5-4-5 4z',
+  done: 'M5 12.5l4.5 4.5L19 7.5',
+  pen: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  cart:'M3 4h2.5l2.2 11h10.6l2-8H7M9.5 19.5a1 1 0 1 0 0 .1M17 19.5a1 1 0 1 0 0 .1',
 };
 
 export const Icon = ({ name, size = 22 }) => html`<svg class="ic" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${P[name]} /></svg>`;

@@ -330,10 +330,8 @@ a.stat-row { color: inherit; }
 a.copybtn { text-decoration: none; }
 
 /* 視聴中: 横に広い大きめのカード */
-.wcards { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 4px 16px 10px; scrollbar-width: none; }
-.wcards::-webkit-scrollbar { display: none; }
-.wcard { flex: none; width: 86%; scroll-snap-align: center; display: flex; flex-direction: column; gap: 10px; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px; border-left: 4px solid var(--tc); }
-.wcards.one .wcard { width: 100%; }
+.wcards { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 10px; }
+.wcard { display: flex; flex-direction: column; gap: 10px; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px; border-left: 4px solid var(--tc); }
 .wcard-main { display: flex; gap: 14px; text-align: left; align-items: flex-start; }
 .wcard-main .ttl { display: block; font-weight: 700; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
 .wcard-main .meta { display: block; font-size: 12px; color: var(--ink3); margin: 2px 0 6px; }
@@ -423,3 +421,55 @@ h4.sub { font-size: 12.5px; color: var(--ink2); margin: 14px 0 4px; }
 .dev-list{list-style:none;margin:8px 0 12px;padding:0}
 .dev-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line,#e5e0d8)}
 .dev-list li small{display:block}
+
+/* ---- エンタメ v8: 切り替え・ワンタップの操作・0.5刻みの星・感想 */
+.entame-nav { position: sticky; top: calc(54px + var(--safe-t)); z-index: 5; background: var(--bg); padding: 2px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.entame-nav .subtabs { padding-top: 2px; }
+.searchbox .clear { position: absolute; right: 6px; top: 4px; width: 38px; height: 38px; color: var(--ink3); font-size: 14px; }
+.hint { background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px; margin: 8px 0; font-size: 13.5px; color: var(--ink2); line-height: 1.7; }
+.hint b { color: var(--tc-ink); }
+.sub-h { display: flex; align-items: center; gap: 8px; margin: 18px 4px 4px; font-size: 13px; color: var(--ink2); }
+.work-main { display: flex; gap: 12px; }
+.work-main > .grow { flex: 1; min-width: 0; }
+.work-main .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.work-side.row { flex-direction: row; align-items: center; }
+.seen.main { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 88px; background: var(--tc); color: var(--on-tc); }
+.seen.main .ic { fill: currentColor; }
+.minis { display: flex; gap: 2px; }
+.mini-act { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; height: 44px; border-radius: 12px; color: var(--ink2); font-size: 10px; font-weight: 600; }
+.mini-act:active { background: var(--tc-soft); }
+.mini-act.on { color: var(--tc-ink); background: var(--tc-soft); }
+.mini-act.on .ic { fill: color-mix(in srgb, var(--tc) 45%, transparent); }
+.rate-btn { min-height: 44px; padding: 4px; border-radius: 10px; }
+.rate-btn .seen { display: inline-flex; align-items: center; }
+.wnote input { min-height: 40px; }
+.wnote-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 10px; border-radius: var(--r-s); background: var(--bg2); text-align: left; font-size: 13px; color: var(--ink2); }
+.wnote-btn b { color: var(--ink); }
+.wnote-btn .fine { margin: 0; }
+.wbtns { display: flex; gap: 8px; align-items: center; }
+.wbtns .btn.primary { flex: 1; }
+.weekhead { display: flex; align-items: center; gap: 10px; margin: 6px 4px; font-size: 13px; color: var(--ink2); }
+.weekhead .grow .bar { max-width: 160px; }
+.rstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 8px; }
+.rstats div { background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 10px 12px; }
+.rstats b { display: block; font-size: 22px; line-height: 1.2; }
+.rstats span { font-size: 11.5px; color: var(--ink3); }
+.rv .comment { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 13px; color: var(--ink2); line-height: 1.55; white-space: pre-wrap; }
+.work.rv { opacity: 1; }
+/* 星(0.5刻み)。金色の★を幅で切って半分を出す */
+.stars5 { display: inline-flex; align-items: center; gap: 0; line-height: 1; color: color-mix(in srgb, var(--ink3) 35%, transparent); font-size: 15px; }
+.stars5.s { font-size: 12.5px; }
+.stars5 .st { position: relative; display: inline-block; width: 1em; text-align: left; }
+.stars5 .st i { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; font-style: normal; color: light-dark(#e8a93c, #f2c15e); }
+.stars5 b { margin-left: 5px; font-size: 0.95em; color: var(--ink); }
+.stars5.big { font-size: 44px; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; padding: 4px 0; }
+.stars5.big:focus-visible { outline: 2px solid var(--tc); border-radius: 8px; }
+.starpick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0 8px; }
+.starnum { display: flex; align-items: baseline; gap: 10px; }
+.starnum b { font-size: 22px; }
+.chip.date { position: relative; display: inline-flex; align-items: center; }
+.chip.date input { position: absolute; inset: 0; opacity: 0; min-height: 0; padding: 0; }
+textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
+.entame-nav .subtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 0; padding: 2px 0 0; overflow: visible; }
+.entame-nav .subtabs button { justify-content: center; gap: 4px; padding: 6px 4px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 360px) { .entame-nav .subtabs button { font-size: 12px; padding: 6px 2px; } .seen.main { min-width: 80px; padding: 0 8px; } }

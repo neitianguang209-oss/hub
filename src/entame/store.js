@@ -57,7 +57,11 @@ export const saveWork = (fields) => act('save_work', fields);
 export const setAvailability = (workId, service, v) => act('set_availability', { work_id: workId, service, ...v });
 export const rate = (workId, rating, comment) => act('rate', { work_id: workId, rating: rating || '', ...(comment !== undefined ? { comment } : {}) });
 export const setWeek = (workId, weekOf) => act('week', { work_id: workId, week_of: weekOf || '' });
-export const setPoster = (workId, url) => act('poster', { work_id: workId, poster_url: url || '' });
+// 視聴中の「どこまで見たか」(例: S2 5話)
+export const setProgress = (workId, note) => act('progress', { work_id: workId, progress_note: note || '' });
+// 「見た」の記録の日付を直す(昨日見た、など)
+export const setLogDate = (workId, logId, day) => act('log_date', { work_id: workId, id: logId, watched_on: day });
+export const setPoster =(workId, url) => act('poster', { work_id: workId, poster_url: url || '' });
 export async function setPlan(service, until, note) {
   const d = await rpc('entame_api', 'plan', { service, until: until || '', note: note || '' });
   writes += 1;

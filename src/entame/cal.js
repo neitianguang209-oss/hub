@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { html, monthOf, addMonth, dateJa } from '../core.js';
 import { Poster } from './card.js';
+import { fmtStar } from './stars.js';
 
 const WD = ['月', '火', '水', '木', '金', '土', '日'];
 
@@ -47,7 +48,7 @@ export function WatchCalendar({ works, log, t, onOpen }) {
     <div class="card cal-list">
       <h3><span class="dot"></span>${day ? dateJa(day) : 'この月に見たもの'}</h3>
       ${shown.flatMap(([d, ws]) => ws.map((w) => html`<button class="mini" key=${d + w.id} onClick=${() => onOpen(w.id)}>
-        <${Poster} w=${w} /><span class="grow"><span class="ttl">${w.title}</span><span class="fine">${dateJa(d)}${w.rating ? '　' + '★'.repeat(w.rating) : ''}${w.comment ? '　' + w.comment : ''}</span></span></button>`))}
+        <${Poster} w=${w} /><span class="grow"><span class="ttl">${w.title}</span><span class="fine">${dateJa(d)}${w.rating ? '　★' + fmtStar(w.rating) : ''}${w.comment ? '　' + w.comment : ''}</span></span></button>`))}
       ${!shown.some(([, ws]) => ws.length) && html`<p class="empty">記録はありません。</p>`}
     </div>
     <p class="fine">「見た」を押した日で並びます(過去の分をまとめて入れたものは、入れた日に出ます)。</p>

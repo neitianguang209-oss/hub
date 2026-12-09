@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { html, Sheet, dateShort, monthOf, weekStart } from '../core.js';
 import { SERVICES, CATS, REGIONS, STATE, STATUS, av, catOf } from './logic.js';
 import { Poster } from './card.js';
+import { StarPicker } from './stars.js';
 import * as store from './store.js';
 
 function AvRow({ w, s, label, toast }) {
@@ -35,12 +36,21 @@ function AvRow({ w, s, label, toast }) {
 
 const FIELDS = ['title', 'category', 'region', 'genre', 'priority', 'commonness', 'must_know', 'min_watch_note', 'watch_target', 'memo', 'poster_url', 'release_year', 'series_group'];
 
-export function Detail({ w, log, t, onClose, toast, onSeen }) {
+export function Detail({ w, log, t, onClose: close0, toast, onSeen }) {
   const [f, setF] = useState(() => ({ ...Object.fromEntries(FIELDS.map((k) => [k, w[k] ?? ''])), category: catOf(w), aliases: (w.title_aliases || []).join('、') }));
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState(false);
   const [c, setC] = useState(w.comment || '');
+  const [pn, setPn] = useState(w.progress_note || '');
+  // 感想と続きメモは閉じるときに保存(保存ボタンを押さなくてよい)
+  const onClose = async () => {
+    try {
+      if (w.status === 'watched' && c.trim() !== (w.comment || '')) { await store.rate(w.id, w.rating, c); toast({ text: '感想を保存しました' }); }
+      if (pn.trim() !== (w.progress_note || '')) await store.setProgress(w.id, pn.trim());
+    } catch (e) { toast({ text: `保存できませんでした：${e.message}` }); return; }
+    close0();
+  };
   const up = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const run = async (fn, text) => { setBusy(true); try { await fn(); if (text) toast({ text }); } catch (e) { toast({ text: e.message }); } setBusy(false); };
   const wk = weekStart(t);
@@ -75,16 +85,17 @@ export function Detail({ w, log, t, onClose, toast, onSeen }) {
       ${w.is_trending && w.trending_note && html`<p class="fine">話題の理由：${w.trending_note}</p>`}
     </div></div>
     <div class="btnrow">
-      <button class="btn primary" disabled=${busy} onClick=${() => { onClose(); onSeen(w); }}>${w.status === 'watched' ? '★を付ける' : w.watch_target > 1 ? `＋1本見た(${w.watched_count}/${w.watch_target})` : '見た'}</button>
+      ${w.status === 'unwatched' && html`<button class="btn primary" disabled=${busy} onClick=${() => run(() => store.setStatus(w.id, 'watching'), '視聴中にしました')}>見始める</button>`}
+      ${w.status !== 'watched' && html`<button class=${'btn' + (w.status === 'watching' ? ' primary' : '')} disabled=${busy} onClick=${() => { close0(); onSeen(w); }}>${w.watch_target > 1 ? `＋1本見た(${w.watched_count}/${w.watch_target})` : '見た'}</button>`}
       <button class=${'btn' + (inWeek ? ' on' : '')} disabled=${busy} aria-pressed=${inWeek} onClick=${() => run(() => store.setWeek(w.id, inWeek ? '' : wk), inWeek ? '今週見ようから外しました' : '今週見ように入れました')}>${inWeek ? '今週見よう ✓' : '今週見よう'}</button>
       <button class=${'btn' + (pinned ? ' on' : '')} disabled=${busy} aria-pressed=${pinned} onClick=${() => run(() => store.pin(w.id, pinned ? '' : monthOf(t)), pinned ? '今月見るを外しました' : '今月見るに入れました')}>${pinned ? '今月見る ✓' : '今月見る'}</button>
     </div>
     <h3>見たかどうか</h3>
     <div class="seg" role="group" aria-label="視聴状況">${Object.entries(STATUS).map(([k, l]) => html`<button key=${k} class=${w.status === k ? 'on' : ''} aria-pressed=${w.status === k} disabled=${busy} onClick=${() => run(() => store.setStatus(w.id, k))}>${l}</button>`)}</div>
-    ${w.status === 'watched' && html`<h3>評価と一言</h3>
-      <div class="stars big">${[1, 2, 3, 4, 5].map((v) => html`<button key=${v} class=${v <= (w.rating || 0) ? 'on' : ''} aria-label=${`★${v}`} onClick=${() => run(() => store.rate(w.id, v))}>★</button>`)}</div>
-      <div class="adder"><input value=${c} onChange=${(e) => setC(e.target.value)} placeholder="一言(なくてよい)" maxlength="300" />
-        <button class="btn soft" disabled=${busy || c.trim() === (w.comment || '')} onClick=${() => run(() => store.rate(w.id, w.rating, c), '保存しました')}>保存</button></div>`}
+    ${w.status === 'watching' && html`<div class="form"><label>どこまで見たか(閉じると保存)<input value=${pn} onChange=${(e) => setPn(e.target.value)} placeholder="例:S2 5話 / 1時間12分" maxlength="100" /></label></div>`}
+    ${w.status === 'watched' && html`<h3>★と感想${w.watched_at ? html`<small class="fine" style=${{ display: 'inline', marginLeft: '8px' }}>${dateShort(w.watched_at)}に見た</small>` : ''}</h3>
+      <${StarPicker} value=${w.rating} onChange=${(v) => run(() => store.rate(w.id, v))} onClear=${() => run(() => store.rate(w.id, ''))} />
+      <div class="form"><label>感想(なくてよい・閉じると保存)<textarea rows="3" value=${c} onChange=${(e) => setC(e.target.value)} placeholder="例:ラストの30分で泣いた" maxlength="1000"></textarea></label></div>`}
     <h3>配信</h3>
     ${SERVICES.map(([s, l]) => html`<${AvRow} key=${s} w=${w} s=${s} label=${l} toast=${toast} />`)}
     ${mine.length > 0 && html`<h3>見た記録</h3>${mine.map((l) => html`<p class="fine" key=${l.id}>${dateShort(l.watched_on)}　${l.count_delta > 0 ? '+' : ''}${l.count_delta}${l.note ? '　' + l.note : ''}${l.reported_via === 'muse' ? '　(Muse)' : ''}</p>`)}`}
