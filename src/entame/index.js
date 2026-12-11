@@ -13,6 +13,7 @@ import { Icon } from '../icons.js';
 import { Detail, AddWork } from './detail.js';
 import { Month } from './month.js';
 import { WatchCalendar } from './cal.js';
+import { YearReview } from './year.js';
 
 export const entameExport = store.exportData;
 
@@ -117,7 +118,19 @@ function WantView({ base, hidden, t, pickIds, row, initSeries, onSeries }) {
   const imp = byImportance(t);
   const list = base.filter((w) => (!genre || genresOf(w).includes(genre)) && (!svc || isSub(w, svc, t)) && (!series || w.series_group === series))
     .sort((a, b) => isRec(b, t, pickIds) - isRec(a, t, pickIds) || imp(a, b));
+  // 迷ったらこれ: 絞り込みの中から1つ(おすすめ・大事なものほど出やすい)
+  const [lucky, setLucky] = useState(null);
+  const roll = () => {
+    const pool = list.slice(0, 25).filter((w) => w.id !== lucky);
+    if (!pool.length) return;
+    const wt = pool.map((w, i) => (isRec(w, t, pickIds) ? 3 : 1) * (25 - i));
+    let r = Math.random() * wt.reduce((a, b) => a + b, 0);
+    setLucky(pool[wt.findIndex((x) => (r -= x) < 0)]?.id || pool[0].id);
+  };
+  const luckyW = lucky && list.find((w) => w.id === lucky);
   return html`<section>
+    ${list.length > 1 && html`<div class="lucky">${luckyW ? html`<span class="lbl">今日はこれはどう?</span>${row(luckyW)}<button class="link" onClick=${roll}>別のにする</button>`
+      : html`<button class="btn wide soft" onClick=${roll}>迷ったらこれ(${svc ? SVC[svc] + 'で見られる作品から' : ''}1つえらぶ)</button>`}</div>`}
     <div class="filters">
       <div class="chips" role="group" aria-label="配信サービス">
         <button class=${'chip' + (!svc ? ' on' : '')} onClick=${() => setSvc('')}>全サービス</button>
@@ -241,6 +254,9 @@ export function EntameTab({ page }) {
           <${Ring} n=${visible.filter((w) => w.week_of === wk && w.status === 'watched').length} d=${weekNow} label="今週見よう" />
           <${Ring} n=${sAll.filter((w) => w.status === 'watched').length} d=${sAll.length} label="Sランク" />
         </div><//>
+
+      <${Fold} id="entame-year" open=${false} title="今年のまとめ">
+        <${YearReview} works=${works} log=${s.log} t=${t} onOpen=${setOpenId} /><//>
 
       ${sp.length > 0 && html`<${Fold} id="entame-series" open=${false} title="シリーズ" count=${sp.length}>
         ${sp.slice(0, 8).map((x) => html`<button class="series" key=${x.name} onClick=${() => { setSeries(x.name); setCat(''); setView('want'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>

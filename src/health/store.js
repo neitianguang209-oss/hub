@@ -34,7 +34,11 @@ const putDay = (row) => set({ days: [row, ...state.days.filter((x) => x.day !== 
 // 画面に出す形(空欄は記録なし)
 const asRow = (f, old = {}) => {
   const n = (v) => (v === '' || v == null ? null : Number(v));
-  return { ...old, day: f.day, steps: n(f.steps), sleep_min: n(f.sleep_min), weight: n(f.weight), workout: f.workout || null, workout_min: n(f.workout_min), source: 'app', unsent: true };
+  // 送った欄だけ変える(気分だけ送ったときに歩数などを消さない)
+  const y = { ...old, day: f.day, source: 'app', unsent: true };
+  ['steps', 'sleep_min', 'weight', 'workout_min', 'mood'].forEach((k) => { if (k in f) y[k] = n(f[k]); });
+  ['workout', 'note'].forEach((k) => { if (k in f) y[k] = f[k] || null; });
+  return y;
 };
 // 電波がないときは端末にためて、つながったら送る(v7)
 export async function save(fields) {
@@ -57,7 +61,7 @@ export function weekStats(days, from) {
   const to = addDays(from, 6);
   const ds = days.filter((d) => d.day >= from && d.day <= to);
   const avg = (k) => { const v = ds.map((d) => d[k]).filter((x) => x != null && x !== ''); return v.length ? v.reduce((a, b) => a + Number(b), 0) / v.length : null; };
-  return { steps: avg('steps'), sleep: avg('sleep_min'), weight: avg('weight'), workouts: ds.filter((d) => d.workout || d.workout_min).length, n: ds.length };
+  return { steps: avg('steps'), sleep: avg('sleep_min'), weight: avg('weight'), mood: avg('mood'), workouts: ds.filter((d) => d.workout || d.workout_min).length, n: ds.length };
 }
 export const thisWeek = (days, t = today()) => weekStats(days, weekStart(t));
 export const lastWeek = (days, t = today()) => weekStats(days, addDays(weekStart(t), -7));

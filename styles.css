@@ -38,6 +38,7 @@
   --h-sleep: light-dark(#7c8fd6, #a7b5f0);
   --h-weight: light-dark(#e3a04f, #f2bd7c);
   --h-workout: light-dark(#e57f94, #f29bb0);
+  --h-mood: light-dark(#d98bb8, #eaa9d0);
 
   --tc: var(--c-todo);
   --tc-soft: color-mix(in srgb, var(--tc) 14%, var(--card));
@@ -473,3 +474,50 @@ textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
 .entame-nav .subtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 0; padding: 2px 0 0; overflow: visible; }
 .entame-nav .subtabs button { justify-content: center; gap: 4px; padding: 6px 4px; font-size: 13px; white-space: nowrap; }
 @media (max-width: 360px) { .entame-nav .subtabs button { font-size: 12px; padding: 6px 2px; } .seen.main { min-width: 80px; padding: 0 8px; } }
+
+/* ===== v9(2026-12-11): 今日の達成・掃除のきれい度・健康の気分/目標/気づき・エンタメの今年のまとめ ===== */
+.hero { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 14px 12px 16px; margin: 6px 0 4px; }
+.hero .hello { margin: 0; }
+.hero .cheer { margin: 2px 0 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.hero .ring .lbl { font-size: 10.5px; }
+
+.meter { display: block; height: 6px; border-radius: 3px; background: var(--bg2); overflow: hidden; margin: 5px 0 3px; max-width: 220px; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--mc); transition: width .3s; }
+.meter.wide { max-width: none; height: 10px; border-radius: 5px; margin-top: 8px; }
+.lv-ok { --mc: var(--ok); }
+.lv-tmr { --mc: var(--d-tmr); }
+.lv-today { --mc: var(--d-today); }
+.lv-late { --mc: var(--d-late); }
+.dirt { font-size: 11px; font-weight: 700; color: var(--mc); white-space: nowrap; padding: 3px 8px; border-radius: 10px; background: color-mix(in srgb, var(--mc) 13%, var(--card)); }
+.mini .meter { max-width: 160px; margin: 4px 0 0; }
+.cleanhero { display: flex; align-items: center; gap: 14px; --tc: var(--l-clean); }
+.cleanhero .big { display: block; font-size: 34px; line-height: 1.1; }
+.cleanhero .big small { font-size: 15px; color: var(--ink3); margin-left: 2px; }
+.cleanstats { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 12px; text-align: center; }
+.cleanstats b { display: block; font-size: 20px; }
+.cleanstats span { font-size: 10.5px; color: var(--ink3); white-space: nowrap; }
+.grp-meter { flex: 1; max-width: 120px; margin-left: auto; }
+.grp-meter .meter { margin: 0; }
+.didbox { background: color-mix(in srgb, var(--l-clean) 10%, var(--card)); border-radius: var(--r-s); padding: 10px 12px; margin: 0 0 12px; }
+.didbox .link { margin-top: 6px; }
+.chip.big { min-height: 42px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.chip.big small { font-weight: 400; color: var(--ink3); font-size: 11px; }
+@media (max-width: 360px) { .cleanhero { flex-direction: column; align-items: stretch; } }
+
+.moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.mood { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 58px; padding: 6px 2px; border-radius: var(--r-s); background: var(--bg2); font-size: 11px; color: var(--ink2); border: 1.5px solid transparent; }
+.mood i { width: 22px; height: 22px; border-radius: 50%; background: var(--mc); opacity: .45; }
+.mood.on { background: color-mix(in srgb, var(--mc) 16%, var(--card)); border-color: var(--mc); color: var(--ink); font-weight: 700; }
+.mood.on i { opacity: 1; }
+.m5 { --mc: #3fae7a; } .m4 { --mc: #8cbf4a; } .m3 { --mc: #d9b23b; } .m2 { --mc: #e58a4a; } .m1 { --mc: #d9645f; }
+.insights { margin: 4px 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; }
+.insights li { margin: 4px 0; }
+
+.ybars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; height: 110px; align-items: end; margin: 8px 0 4px; }
+.yb { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; position: relative; }
+.yb i { display: block; width: 70%; min-height: 3px; border-radius: 3px 3px 0 0; background: var(--c-entame); }
+.yb.z i { background: var(--bg2); }
+.yb b { font-size: 10px; color: var(--ink2); order: -1; }
+.yb span { font-size: 10px; color: var(--ink3); margin-top: 2px; }
+.lucky { margin: 4px 0 10px; }
+.lucky .list, .lucky .work { background: color-mix(in srgb, var(--c-entame) 10%, var(--card)); border-radius: var(--r-s); }

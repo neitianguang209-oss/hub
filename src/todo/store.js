@@ -1,6 +1,6 @@
 // ToDo の読み書き。正本は Supabase の todo_tasks。端末には表示用の控えだけ持つ
 // v7: 押したらすぐ画面に出す(返事を待たない)。電波がないときは未送信の控え(outbox)にためて、つながったら送る
-import { rpc, lsSet, lsJson, uuid } from '../core.js';
+import { rpc, lsSet, lsJson, uuid, today } from '../core.js';
 import * as outbox from '../outbox.js';
 
 const CACHE = 'hub:todo';
@@ -21,7 +21,7 @@ function applyFields(x, f) {
   const y = { ...x };
   if ('status' in f) {
     y.status = f.status;
-    if (f.status === '完了') { y.completed_jst = nowJst(); y.completed_by = '本人'; } else { delete y.completed_jst; delete y.completed_by; }
+    if (f.status === '完了') { y.completed_jst = f.done_on ? `${f.done_on} 12:00` : nowJst(); y.completed_by = '本人'; } else { delete y.completed_jst; delete y.completed_by; }
   }
   if ('due' in f) { if (f.due) y.due = f.due; else delete y.due; }
   if (f.title) y.title = f.title;
@@ -79,6 +79,8 @@ const put = (task) => {
 
 // 押したらすぐ画面を変えて、裏で送る。断られたら元に戻す。電波がなければためる
 export async function change(id, fields) {
+  // 完了には「やった日」を付けて送る(電波がなくて後から送っても、押した日から次回を数える。v9)
+  if (fields.status === '完了' && !fields.done_on) fields = { ...fields, done_on: today() };
   const before = state.tasks.find((x) => x.id === id);
   if (before) put(applyFields(before, fields));
   if (String(id).startsWith('tmp:')) {
