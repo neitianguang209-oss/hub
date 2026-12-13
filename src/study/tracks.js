@@ -5,8 +5,9 @@ import React, { useEffect, useState } from 'react';
 import { html, today, daysBetween, addDays, dateShort, Sheet, Fold, Bar } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
+import { videoId, watchedText, DEFAULT_RATE } from './player.js';
 
-const KIND = { video: '動画', book: '本', web: 'サイト' };
+export const KIND = { video: '動画', book: '参考書', drill: '問題集', web: 'サイト' };
 const md = (d) => dateShort(d).replace(/（.）/, '');
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`);
 const withT = (url, t) => (url && t ? url + (url.includes('?') ? '&' : '?') + `t=${t}s` : url);
@@ -32,13 +33,22 @@ function AskMinutes({ tr, log, toast }) {
     try { await store.setMinutes(tr.id, log.id, n); toast({ text: `${n}分を記録しました` }); } catch (err) { toast({ text: err.message }); }
   };
   return html`<form class="askmin" onSubmit=${put}>
-    <span class="grow">${md(log.day)} ${log.from_n ?? ''}→${log.to_n ?? ''} は何分だった？</span>
+    <span class="grow">${md(log.day)} ${watchedText(log.from_n, log.to_n) || '前回の分'}。何分だった？</span>
     <input type="number" inputmode="numeric" min="1" value=${m} onChange=${(e) => setM(e.target.value)} placeholder="分" aria-label="かかった分" />
     <button class="btn small primary">入れる</button>
   </form>`;
 }
 
-export function TrackCard({ tr, sub, s, toast, onEdit, onMove }) {
+// 「続きから」: YouTube の再生リストはアプリの中で倍速のまま流す。ほかはリンクを開いて(無ければそのまま)時間を測る
+export function openTrack(tr, onPlay, toast) {
+  const it = (tr.items || []).find((x) => x.n === tr.next_n);
+  if (tr.kind === 'video' && it && videoId(it.url)) { onPlay(tr); return; }
+  const url = withT(tr.next_url, tr.next_t);
+  if (url) window.open(url, '_blank', 'noopener');
+  store.startTrack(tr.id).catch((err) => toast({ text: `時間を測り始められませんでした(${err.message})` }));
+}
+
+export function TrackCard({ tr, sub, s, toast, onEdit, onMove, onPlay }) {
   const t = today();
   const total = tr.items?.length || 0;
   const done = Math.max(0, Math.min(total, (tr.next_n || 1) - 1));
@@ -57,12 +67,7 @@ export function TrackCard({ tr, sub, s, toast, onEdit, onMove }) {
     const per = rest / days;
     pace = per >= 1 ? `1日 ${Math.ceil(per)}本` : `${Math.max(1, Math.floor(1 / per))}日に1本`;
   }
-  const open = () => {
-    const url = withT(tr.next_url, tr.next_t);
-    if (!url) { toast({ text: 'リンクがまだありません。「直す」で入れてください' }); return; }
-    window.open(url, '_blank', 'noopener');
-    store.startTrack(tr.id).catch((err) => toast({ text: `時間を測り始められませんでした(${err.message})` }));
-  };
+  const open = () => openTrack(tr, onPlay, toast);
   const stop = async (minutes) => {
     try {
       const r = await store.stopTrack(tr.id, minutes);
@@ -81,12 +86,12 @@ export function TrackCard({ tr, sub, s, toast, onEdit, onMove }) {
           <button class="btn small primary" onClick=${() => stop()}>終わった</button></div>
         <p class="fine">次の動画の画面をスクショして Muse か Claude に送ると、続きと時間がまとめて入ります。</p>`
       : html`<div class="chips wrap">
-          <button class="btn primary" onClick=${open} disabled=${finished && !tr.next_url}><${Icon} name="play" size=${16} />続きから</button>
+          <button class="btn primary" onClick=${open} disabled=${finished && !tr.next_url}><${Icon} name="play" size=${16} />続きから${tr.kind === 'video' ? ` ${Number(tr.speed) || DEFAULT_RATE}×` : ''}</button>
           <button class="btn" onClick=${() => onMove(tr)}>ここまで進んだ</button></div>`}
     ${ask.map((l) => html`<${AskMinutes} key=${l.id} tr=${tr} log=${l} toast=${toast} />`)}
     ${logs.length > 0 && html`<${Fold} id=${'track-log-' + tr.id} title="これまで" count=${logs.length} open=${false}>
       ${logs.slice(0, 8).map((l) => html`<div class="scorerow" key=${l.id}><span>${md(l.day)}</span>
-        <span class="grow">${l.from_n != null && l.to_n != null && l.from_n !== l.to_n ? `${l.from_n}→${l.to_n}` : '時間だけ'}${l.note ? `「${l.note}」` : ''}</span>
+        <span class="grow">${tr.kind === 'video' ? watchedText(l.from_n, l.to_n, total) || '時間だけ' : l.from_n !== l.to_n && l.to_n != null ? `${l.from_n ?? ''}→${l.to_n}` : '時間だけ'}${l.note ? `「${l.note}」` : ''}</span>
         <span class="fine">${l.minutes ? fmtMin(l.minutes) : '−'}</span></div>`)}
     <//>`}
     ${notes.length > 0 && html`<p class="fine">メモ ${notes.length}件(「これまで」の中)</p>`}
@@ -171,7 +176,7 @@ export function EditTrack({ tr, subjects, onClose, toast }) {
     <div class="form">
       <div class="chips wrap">${Object.entries(KIND).map(([k, l]) => html`<button type="button" key=${k} class=${'chip' + (v.kind === k ? ' on' : '')} onClick=${() => setV({ ...v, kind: k })}>${l}</button>`)}</div>
       <label>科目<select value=${v.subject_id} onChange=${up('subject_id')}>${subjects.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}</option>`)}</select></label>
-      <label>名前<input value=${v.name} onChange=${up('name')} placeholder=${v.kind === 'video' ? '例：キズナアカリの音楽理論' : v.kind === 'book' ? '例：みんなが欲しかった FPの教科書' : '例：FP2級過去問道場'} /></label>
+      <label>名前<input value=${v.name} onChange=${up('name')} placeholder=${v.kind === 'video' ? '例：キズナアカリの音楽理論' : v.kind === 'book' ? '例：みんなが欲しかった FPの教科書' : v.kind === 'drill' ? '例：みんなが欲しかった FPの問題集' : '例：FP2級過去問道場'} /></label>
       <label>${v.kind === 'video' ? '再生リストの URL(いくつでも。順につなぎます)' : 'リンク(なくてよい)'}
         <textarea rows="3" value=${v.source_url} onChange=${up('source_url')} placeholder="https://www.youtube.com/playlist?list=…"></textarea></label>
       ${v.kind === 'video' && html`<button type="button" class="btn" onClick=${fetchLists} disabled=${busy}>${busy ? '読み込み中…' : isNew ? '再生リストを読み込む' : '再生リストを読み込み直す'}</button>`}
@@ -184,4 +189,26 @@ export function EditTrack({ tr, subjects, onClose, toast }) {
       ${!isNew && html`<button type="button" class="btn danger" onClick=${() => save(true)}>このカードを一覧から外す(記録は残る)</button>`}
     </div>
   <//>`;
+}
+
+// いまから勉強: 科目を選ぶ → 何でやるか(動画・参考書・問題集・サイト)を選ぶ → そのまま始める
+export function Chooser({ s, toast, onPlay, onMove }) {
+  const subs = s.subjects.filter((x) => (s.tracks || []).some((t) => t.subject_id === x.id));
+  const [pick, setPick] = useState(() => { try { return localStorage.getItem('hub:study:pick') || ''; } catch (_) { return ''; } });
+  const sub = subs.find((x) => x.id === pick) || subs[0];
+  if (!sub) return null;
+  const choose = (id) => { setPick(id); try { localStorage.setItem('hub:study:pick', id); } catch (_) { /* 何もしない */ } };
+  const list = s.tracks.filter((t) => t.subject_id === sub.id);
+  const running = s.tracks.filter((t) => t.started_at);
+  return html`<section class="card chooser">
+    <h2>いまから勉強</h2>
+    <div class="chips wrap" role="group" aria-label="科目">${subs.map((x) => html`<button key=${x.id} class=${'chip' + (x.id === sub.id ? ' on' : '')} aria-pressed=${x.id === sub.id} onClick=${() => choose(x.id)}>${x.name}</button>`)}</div>
+    <div class="how">${list.map((t) => {
+      const total = t.items?.length || 0;
+      const where = t.kind === 'video' && t.next_n ? (total && t.next_n > total ? '全部見終わり' : `${t.next_n}本目から`) : shortTitle(t.next_title) || 'はじめから';
+      return html`<button key=${t.id} class=${'howbtn' + (t.started_at ? ' on' : '')} onClick=${() => (t.started_at ? onMove(t) : openTrack(t, onPlay, toast))}>
+        <span class="tag">${KIND[t.kind] || '動画'}</span><b>${t.name}</b><span class="fine">${t.started_at ? '測っています → 押して記録' : where}</span></button>`;
+    })}</div>
+    ${running.length > 0 && html`<p class="fine">測っているもの：${running.map((t) => t.name).join('、')}</p>`}
+  </section>`;
 }

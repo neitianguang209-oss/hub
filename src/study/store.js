@@ -89,6 +89,11 @@ export const stopTrack = (id, minutes) => trackCall('stop', { id, ...(minutes !=
 export const progressTrack = (args) => trackCall('progress', args);
 export const setMinutes = (id, logId, minutes) => trackCall('minutes', { id, log_id: logId, minutes });
 export const saveTrack = (t) => trackCall('track', t);
+// 倍速はすぐ画面に当てて、裏で送る(読み直しはしない)
+export function setSpeed(id, speed) {
+  set({ tracks: state.tracks.map((t) => (t.id === id ? { ...t, speed } : t)) });
+  return rpc('study_api', 'speed', { id, speed });
+}
 
 // YouTube の再生リストの中身を読む(Edge Function study-playlist)
 export async function readPlaylists(urls) {

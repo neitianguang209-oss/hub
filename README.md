@@ -64,4 +64,5 @@ Safari で公開URLを開き(初回は `tools/copy-link.ps1` の合言葉入り�
 
 - v11(2026-12-13): 「勉強」タブ(`src/study/`)。表は study_subjects/study_marks/study_records、入口は RPC `study_api`(SQL は supabase/11)。章ごとの 読んだ・解いた、目標日までの日数とペース、過去問の正答率、毎日やる科目は続いた日数
 - v12(2026-12-13): 勉強タブに「続きから」カード(`src/study/tracks.js`)。YouTube の再生リスト・本・過去問サイトの「次はここから」。「続きから」で次の動画を開いて時間を測り、スクショを Muse/Claude に送ると次へ進む(章の動画を見終えると「読んだ」)。表 study_tracks/study_track_logs、操作は study_track_apply(SQL は supabase/12)。再生リストの読み込みは Edge Function `study-playlist`(正本 edge/study-playlist.ts)。Muse は中継の `study`、claude.ai はスキル study-progress
+- v13(2026-12-13): 勉強タブの上に「いまから勉強」(科目 → 動画・参考書・問題集・サイトを選んで始める)。YouTube の講座はアプリの中で再生(`src/study/player.js`、iframe API)。カードごとの倍速(study_tracks.speed)、1本終わると次へ自動、「閉じて記録」で 11〜15本目を見た・次は16本目(途中なら秒)と時間を記録。再生中にアプリが閉じられたら端末の控えから次に開いたとき記録。あとから同じ場所のスクショが来ても二重に数えない(SQL は supabase/13)
 - v10(2026-12-13): 買い物を 食材・日用品・本・欲しいもの の4つに(`todo_tasks.list_name` に「本」を追加。SQL は supabase/10)。各行の右に「消す」(状態=取り消し。記録は残り、直後なら下の「取り消し」で戻せる。就活の行には付けない=正本は就活アプリ)
