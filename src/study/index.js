@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { html, today, addDays, daysBetween, dateShort, uuid, useToast, Sheet, Fold } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
+import { TrackCard, MoveSheet, EditTrack } from './tracks.js';
 
 export const studyExport = store.exportData;
 
@@ -92,7 +93,14 @@ function Scores({ sub, records, t, toast }) {
   </div>`;
 }
 
-function ChapterSubject({ sub, s, t, toast, onEdit }) {
+// その科目の「続きから」カード
+function Tracks({ sub, s, toast, onTrack, onMove }) {
+  const list = (s.tracks || []).filter((x) => x.subject_id === sub.id);
+  if (!list.length) return null;
+  return html`<div class="tracks">${list.map((tr) => html`<${TrackCard} key=${tr.id} tr=${tr} sub=${sub} s=${s} toast=${toast} onEdit=${onTrack} onMove=${onMove} />`)}</div>`;
+}
+
+function ChapterSubject({ sub, s, t, toast, onEdit, onTrack, onMove }) {
   const marks = new Map(s.marks.filter((m) => m.subject_id === sub.id).map((m) => [m.chapter_id, m]));
   const read = sub.chapters.filter((c) => marks.get(c.id)?.read_on).length;
   const solved = sub.chapters.filter((c) => marks.get(c.id)?.solved_on).length;
@@ -105,6 +113,7 @@ function ChapterSubject({ sub, s, t, toast, onEdit }) {
       <div class="grow">${sub.tag && html`<span class="tag tc">${sub.tag}</span>`}<h2>${sub.name}</h2></div>
       <${Countdown} sub=${sub} t=${t} />
     </div>
+    <${Tracks} sub=${sub} s=${s} toast=${toast} onTrack=${onTrack} onMove=${onMove} />
     <div class="study-prog"><span class="bar"><i style=${{ width: pct + '%' }}></i></span><b class="num">${pct}%</b></div>
     <p class="fine">読んだ ${read}/${total}章 ・ 解いた ${solved}/${total}章</p>
     ${p && p.left >= 0 && html`<p class=${'pace' + (p.late ? ' late' : '')}>${p.rest === 0 ? '全部の章を解き終わりました。過去問で仕上げ' : html`${p.notYet ? `${md(sub.start_date)}から` : ''}1週間に <b>${p.perWeek}章</b> 解けば間に合います(残り${p.rest}章)${p.late ? `。予定より${p.late}章おくれ` : ''}`}</p>`}
@@ -119,7 +128,7 @@ function ChapterSubject({ sub, s, t, toast, onEdit }) {
   </section>`;
 }
 
-function DailySubject({ sub, s, t, toast, onEdit }) {
+function DailySubject({ sub, s, t, toast, onEdit, onTrack, onMove }) {
   const rows = s.records.filter((r) => r.subject_id === sub.id && r.kind === 'daily');
   const byDay = new Map();
   rows.forEach((r) => byDay.set(r.day, [...(byDay.get(r.day) || []), r]));
@@ -143,6 +152,7 @@ function DailySubject({ sub, s, t, toast, onEdit }) {
       <div class="grow">${sub.tag && html`<span class="tag tc">${sub.tag}</span>`}<h2>${sub.name}</h2></div>
       ${sub.exam_date ? html`<${Countdown} sub=${sub} t=${t} />` : html`<div class="count"><span>続いた日</span><b class="num">${streak}<small>日</small></b><span>この7日で${week}日</span></div>`}
     </div>
+    <${Tracks} sub=${sub} s=${s} toast=${toast} onTrack=${onTrack} onMove=${onMove} />
     <div class="chips wrap">${[15, 30].map((m) => html`<button key=${m} class="chip big" onClick=${() => put(m)}>＋${m}分やった</button>`)}
       ${byDay.has(t) && html`<button class="chip" onClick=${clear}>今日の分を消す</button>`}</div>
     <p class="fine">${byDay.has(t) ? `今日は ${mins(t)}分` : '今日はまだです'}</p>
@@ -192,16 +202,24 @@ export function StudyTab() {
   const s = useStudy();
   const t = today();
   const [edit, setEdit] = useState(null);
+  const [editTrack, setEditTrack] = useState(null);
+  const [move, setMove] = useState(null);
   const [toast, toastView] = useToast();
+  const moving = move && (s.tracks || []).find((x) => x.id === move.id);
   return html`<div class="page">
     <header class="top"><h1>勉強</h1>
       <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
     ${s.error && html`<p class="notice">${s.error}</p>`}
     ${s.subjects.map((sub) => (sub.kind === 'daily'
-      ? html`<${DailySubject} key=${sub.id} sub=${sub} s=${s} t=${t} toast=${toast} onEdit=${setEdit} />`
-      : html`<${ChapterSubject} key=${sub.id} sub=${sub} s=${s} t=${t} toast=${toast} onEdit=${setEdit} />`))}
+      ? html`<${DailySubject} key=${sub.id} sub=${sub} s=${s} t=${t} toast=${toast} onEdit=${setEdit} onTrack=${setEditTrack} onMove=${setMove} />`
+      : html`<${ChapterSubject} key=${sub.id} sub=${sub} s=${s} t=${t} toast=${toast} onEdit=${setEdit} onTrack=${setEditTrack} onMove=${setMove} />`))}
     ${!s.subjects.length && html`<p class="empty">${s.loading ? '読み込み中…' : '科目がありません。'}</p>`}
-    <button class="btn wide" onClick=${() => setEdit({})}><${Icon} name="plus" size=${16} />科目を足す</button>
+    <div class="two">
+      <button class="btn wide" onClick=${() => setEditTrack({})}><${Icon} name="play" size=${16} />続きカードを足す</button>
+      <button class="btn wide" onClick=${() => setEdit({})}><${Icon} name="plus" size=${16} />科目を足す</button></div>
+    <p class="fine">続きカード：YouTube の再生リスト・本・過去問サイトの「次はここから」。スクショを Muse か Claude に送ると進みます。</p>
+    ${editTrack && html`<${EditTrack} key=${editTrack.id || 'new'} tr=${editTrack} subjects=${s.subjects} onClose=${() => setEditTrack(null)} toast=${toast} />`}
+    ${moving && html`<${MoveSheet} key=${moving.id} tr=${moving} onClose=${() => setMove(null)} toast=${toast} />`}
     ${edit && html`<${EditSubject} key=${edit.id || 'new'} sub=${edit} onClose=${() => setEdit(null)} toast=${toast} />`}
     ${toastView}
   </div>`;

@@ -559,3 +559,25 @@ textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
 .daygrid span { display: grid; place-items: center; height: 30px; border-radius: 8px; background: var(--bg2); font-size: 11px; color: var(--ink3); }
 .daygrid span.on { background: var(--tc); color: var(--on-tc); font-weight: 700; }
 .daygrid span.today { outline: 2px solid var(--tc); outline-offset: -2px; }
+
+/* 勉強タブ「続きから」(v12) */
+.tracks { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.track { border: 1px solid var(--line); border-radius: var(--r-s); padding: 10px 12px; background: var(--bg); }
+.track.running { border-color: var(--tc); box-shadow: 0 0 0 1px var(--tc) inset; }
+.track-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.track-h .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.track-next { margin: 6px 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.track .study-prog { margin-top: 2px; }
+.track .chips { margin-top: 6px; gap: 8px; }
+.track-run { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 10px; border-radius: var(--r-s); background: var(--tc-soft); font-size: 14px; }
+.askmin { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
+.askmin .grow { flex: 1; }
+.askmin input { width: 64px; }
+.picklist { display: flex; flex-direction: column; margin: 4px 0 10px; max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-s); }
+.pick { flex: none; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 10px; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-size: 13.5px; color: var(--ink); }
+.pick:first-child { border-top: 0; }
+.pick .num { flex: none; width: 2.2em; color: var(--ink3); }
+.pick .grow { flex: 1; overflow-wrap: anywhere; }
+.pick.past { color: var(--ink3); }
+.pick.on { background: var(--tc-soft); font-weight: 700; }
+.chrow select { flex: none; width: 46%; min-height: 40px; }
