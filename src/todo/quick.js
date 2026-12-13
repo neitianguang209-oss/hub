@@ -5,7 +5,7 @@
 //   書いていなければ、前に同じ名前で足したリスト → よくある品名(食材・日用品) → いま開いているリスト の順で決める
 import { addDays, daysBetween } from '../core.js';
 
-export const ADD_LISTS = ['To Doリスト', '掃除', '作りたい・直したい', '食材', '日用品', '欲しいもの'];
+export const ADD_LISTS = ['To Doリスト', '掃除', '作りたい・直したい', '食材', '日用品', '本', '欲しいもの'];
 export const LIST_SHORT = { 'To Doリスト': 'To Do', '作りたい・直したい': '作る・直す' };
 
 const WDS = '日月火水木金土';
@@ -73,7 +73,7 @@ function takeRepeat(s) {
 }
 
 const LIST_PREFIX = [
-  [/^(?:食材|食べ物|食料)/, '食材'], [/^(?:日用品|消耗品)/, '日用品'], [/^(?:欲しい(?:もの)?|ほしい(?:もの)?|買いたい)/, '欲しいもの'],
+  [/^(?:食材|食べ物|食料)/, '食材'], [/^(?:日用品|消耗品)/, '日用品'], [/^(?:本|書籍)$/, '本'], [/^(?:欲しい(?:もの)?|ほしい(?:もの)?|買いたい)/, '欲しいもの'],
   [/^(?:掃除|そうじ)/, '掃除'], [/^(?:作りたい|直したい|作る|直す|アプリ)/, '作りたい・直したい'], [/^(?:to ?do|やること|タスク)/i, 'To Doリスト'],
 ];
 function takeList(s) {
@@ -120,6 +120,8 @@ export function parseLine(line, t, { def = 'To Doリスト', force = '', tasks =
   let why = force ? '' : L.list ? '書いたリスト' : '';
   if (!list) { const l = learnedList(title, tasks); if (l) { list = l; why = '前と同じ'; } }
   if (!list && def !== '掃除' && /掃除|そうじ/.test(title) && !/掃除機$/.test(title) && (R.repeat || def === 'To Doリスト')) { list = '掃除'; why = '掃除の言葉'; }
+  // 「本を買う：〜」「〜の本を買う」は本
+  if (!list && def !== '作りたい・直したい' && /^本を買う|の本を買う/.test(title)) { list = '本'; why = '本を買う'; }
   if (!list && (def === 'To Doリスト' || ['食材', '日用品', '欲しいもの'].includes(def)) && !D.due && !R.repeat) {
     const g = guessShop(title);
     if (g) { list = g; why = 'よくある品名'; }

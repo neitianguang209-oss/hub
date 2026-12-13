@@ -6,7 +6,7 @@
 - データの正本: Supabase `gzayrjlhruhvklsidraw` の `entame_works`(作品)・`entame_availability`(配信状況)・`entame_watch_log`(視聴記録)・`entame_availability_history`(配信の変化)
 - 画面の入口: RPC `entame_api(合言葉, load|watch|set_status|pin|save_work|set_availability, 引数)`。表は公開キーから直接は読めない
 - Muse の入口: Edge Function `muse-bridge` の `fn:"entame"` → DB関数 `entame_muse`(正本は `reading-log-app/edge/muse-bridge.ts`)
-- ToDo タブ: 正本は `todo_tasks`(To Doリスト・作りたい/直したい・欲しいもの)。画面の入口は RPC `todo_api(合言葉, list|add|set, 引数)`。Muse は `muse-bridge` の `fn:"todo"`。DB は migration `todo_tasks_base`・`todo_cutover_planA` ほか
+- ToDo タブ: 正本は `todo_tasks`(To Doリスト・作りたい/直したい・欲しいもの・掃除・食材・日用品・本)。画面の入口は RPC `todo_api(合言葉, list|add|set, 引数)`。Muse は `muse-bridge` の `fn:"todo"`。DB は migration `todo_tasks_base`・`todo_cutover_planA` ほか
 - ToDo タブのリスト: To Doリスト・掃除(くり返しは `todo_tasks.repeat_every/unit`、完了で次の回ができる)・作りたい/直したい・欲しいもの。就活は `todo_api` の `shukatsu`/`shukatsu_done`/`shukatsu_add`(正本は就活アプリ)
 - v5 で増えたもの(`supabase/05_hub_v5.sql`):
   - `entame_works` に `poster_url`・`rating`(1〜5)・`comment`・`week_of`(今週見よう)。種類 `other`(恋リアは other＋ジャンル恋リアリティ)
@@ -61,3 +61,5 @@
 ## iPhone に入れる
 
 Safari で公開URLを開き(初回は `tools/copy-link.ps1` の合言葉入りリンク)、共有 →「ホーム画面に追加」。
+
+- v10(2026-12-13): 買い物を 食材・日用品・本・欲しいもの の4つに(`todo_tasks.list_name` に「本」を追加。SQL は supabase/10)。各行の右に「消す」(状態=取り消し。記録は残り、直後なら下の「取り消し」で戻せる。就活の行には付けない=正本は就活アプリ)

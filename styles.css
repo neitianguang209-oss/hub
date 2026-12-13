@@ -32,6 +32,7 @@
   --l-want: light-dark(#e3a04f, #f2bd7c);
   --l-food: light-dark(#7cb45a, #a3d488);
   --l-goods: light-dark(#c98bb8, #e2abd4);
+  --l-book: light-dark(#a8805c, #d0ab88);
 
   /* 健康のグラフ(項目ごとに1色) */
   --h-steps: light-dark(#4fae8b, #7fd0b0);
@@ -139,6 +140,8 @@ select { appearance: none; -webkit-appearance: none; background-image: linear-gr
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--bg2); border-radius: 12px; padding: 3px; gap: 2px; }
 .seg button { min-height: 36px; border-radius: 9px; font-size: 13px; color: var(--ink2); }
 .seg button.on { background: var(--card); color: var(--tc-ink); font-weight: 700; box-shadow: var(--shadow); }
+.seg.shop button { font-size: 12.5px; white-space: nowrap; padding: 0 2px; }
+.seg.shop { grid-auto-columns: auto; }
 
 /* ---- タグ */
 .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -162,6 +165,9 @@ select { appearance: none; -webkit-appearance: none; background-image: linear-gr
 .todo .side { flex: none; display: flex; align-items: center; padding-right: 8px; }
 .copybtn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 52px; height: 48px; border-radius: 12px; color: var(--l-make); font-size: 10px; font-weight: 600; }
 .copybtn:active { background: var(--tc-soft); }
+.delbtn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 40px; height: 48px; border-radius: 12px; color: var(--ink3); font-size: 10px; font-weight: 600; }
+.delbtn:active { background: var(--tc-soft); color: var(--warn); }
+.todo.clean .side { flex-direction: column; justify-content: center; gap: 2px; }
 .due { --c: var(--d-later); }
 .due.late { --c: var(--d-late); }
 .due.today { --c: var(--d-today); }
