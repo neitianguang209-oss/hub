@@ -582,22 +582,13 @@ textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
 .pick.on { background: var(--tc-soft); font-weight: 700; }
 .chrow select { flex: none; width: 46%; min-height: 40px; }
 
-/* 勉強タブ v13: いまから勉強・アプリ内プレーヤー */
+/* 勉強タブ v14: いまから勉強・次の場所のリンク */
 .chooser h2 { font-size: 16px; margin: 0 0 8px; }
 .how { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .howbtn { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; text-align: left; padding: 10px 12px; min-height: 52px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
 .howbtn b { overflow-wrap: anywhere; }
 .howbtn .fine { grid-column: 2; margin: 0; }
 .howbtn.on { border-color: var(--tc); background: var(--tc-soft); }
-.player-bg { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding-top: var(--safe-t, env(safe-area-inset-top)); }
-.player { width: 100%; max-width: 760px; background: var(--bg); padding: 0 0 calc(20px + var(--safe-b, env(safe-area-inset-bottom))); }
-.player-h { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 14px; }
-.player-h .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.player-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
-.player-video > iframe, .player-video > div { position: absolute; inset: 0; width: 100%; height: 100%; }
-.player > p, .player > .chips, .player > .player-nav { margin-left: 14px; margin-right: 14px; }
-.player-now { font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
-.player-now .num { color: var(--ink3); margin-right: 4px; }
-.player .chips { gap: 6px; margin-top: 8px; }
-.player-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.player-nav .grow { flex: 1; text-align: center; }
+a.howbtn, a.btn { text-decoration: none; }
+.track-link { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 12px; }
+.track-link a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tc-ink); }

@@ -2,10 +2,9 @@
 // 「続きから」を押す → 次の動画が開いて時間を測り始める。終わったら次の画面のスクショを Muse か Claude に送る
 // (または下の「ここまで進んだ」)→ 次の場所が新しくなり、測った時間が勉強の記録に入る。章の動画を全部見たらその章に「読んだ」が付く
 import React, { useEffect, useState } from 'react';
-import { html, today, daysBetween, addDays, dateShort, Sheet, Fold, Bar } from '../core.js';
+import { html, today, daysBetween, addDays, dateShort, Sheet, Fold, Bar, copyText } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
-import { videoId, watchedText, DEFAULT_RATE } from './player.js';
 
 export const KIND = { video: '動画', book: '参考書', drill: '問題集', web: 'サイト' };
 const md = (d) => dateShort(d).replace(/（.）/, '');
@@ -39,16 +38,20 @@ function AskMinutes({ tr, log, toast }) {
   </form>`;
 }
 
-// 「続きから」: YouTube の再生リストはアプリの中で倍速のまま流す。ほかはリンクを開いて(無ければそのまま)時間を測る
-export function openTrack(tr, onPlay, toast) {
-  const it = (tr.items || []).find((x) => x.n === tr.next_n);
-  if (tr.kind === 'video' && it && videoId(it.url)) { onPlay(tr); return; }
-  const url = withT(tr.next_url, tr.next_t);
-  if (url) window.open(url, '_blank', 'noopener');
-  store.startTrack(tr.id).catch((err) => toast({ text: `時間を測り始められませんでした(${err.message})` }));
+// 進んだ範囲を言葉にする(n本目の途中まで、または n本目まで見終わり)
+function watchedText(from, to, total) {
+  if (from == null || to == null) return '';
+  if (to === from) return `${from}本目の途中まで`;
+  const last = to - 1;
+  if (total && to > total) return from === last ? `${last}本目(最後)まで見終わり` : `${from}〜${last}本目(最後)まで`;
+  return from === last ? `${from}本目を見た` : `${from}〜${last}本目を見た`;
 }
 
-export function TrackCard({ tr, sub, s, toast, onEdit, onMove, onPlay }) {
+// 「続きから」はふつうのリンク(YouTube やサイトがそのまま開く)。押したときに時間を測り始める
+const startTimer = (tr, toast) => store.startTrack(tr.id).catch((err) => toast({ text: `時間を測り始められませんでした(${err.message})` }));
+const linkOf = (tr) => withT(tr.next_url, tr.next_t);
+
+export function TrackCard({ tr, sub, s, toast, onEdit, onMove }) {
   const t = today();
   const total = tr.items?.length || 0;
   const done = Math.max(0, Math.min(total, (tr.next_n || 1) - 1));
@@ -67,7 +70,8 @@ export function TrackCard({ tr, sub, s, toast, onEdit, onMove, onPlay }) {
     const per = rest / days;
     pace = per >= 1 ? `1日 ${Math.ceil(per)}本` : `${Math.max(1, Math.floor(1 / per))}日に1本`;
   }
-  const open = () => openTrack(tr, onPlay, toast);
+  const url = linkOf(tr);
+  const copy = async () => { await copyText(url); toast({ text: 'リンクをコピーしました' }); };
   const stop = async (minutes) => {
     try {
       const r = await store.stopTrack(tr.id, minutes);
@@ -78,6 +82,8 @@ export function TrackCard({ tr, sub, s, toast, onEdit, onMove, onPlay }) {
     <div class="track-h"><span class="tag">${KIND[tr.kind] || '動画'}</span><b class="grow">${tr.name}</b>
       <button class="link" onClick=${() => onEdit(tr)}>直す</button></div>
     <p class="track-next">${finished ? '全部終わりました 🎉' : html`次は <b>${tr.kind === 'video' && tr.next_n ? `${tr.next_n}本目 ` : ''}${shortTitle(tr.next_title) || (tr.kind === 'video' ? '(未設定)' : 'はじめから')}</b>`}</p>
+    ${url && !finished && html`<p class="track-link"><a href=${url} target="_blank" rel="noopener" onClick=${() => !tr.started_at && startTimer(tr, toast)}>${url.replace(/^https:\/\/(www\.)?/, '').replace(/&list=[^&]+/, '')}</a>
+      <button class="link" onClick=${copy}>コピー</button></p>`}
     ${total > 0 && html`<div class="study-prog"><${Bar} n=${done} d=${total} /><span class="fine num">${done}/${total}本</span></div>`}
     ${(pace || week > 0) && html`<p class="fine">${pace ? `試験の2週間前までに終えるなら ${pace}` : ''}${pace && week ? ' ・ ' : ''}${week ? `この7日で ${fmtMin(week)}` : ''}</p>`}
     ${running != null
@@ -86,7 +92,9 @@ export function TrackCard({ tr, sub, s, toast, onEdit, onMove, onPlay }) {
           <button class="btn small primary" onClick=${() => stop()}>終わった</button></div>
         <p class="fine">次の動画の画面をスクショして Muse か Claude に送ると、続きと時間がまとめて入ります。</p>`
       : html`<div class="chips wrap">
-          <button class="btn primary" onClick=${open} disabled=${finished && !tr.next_url}><${Icon} name="play" size=${16} />続きから${tr.kind === 'video' ? ` ${Number(tr.speed) || DEFAULT_RATE}×` : ''}</button>
+          ${url
+            ? html`<a class="btn primary" href=${url} target="_blank" rel="noopener" onClick=${() => startTimer(tr, toast)}><${Icon} name="play" size=${16} />${tr.kind === 'video' ? 'YouTubeで続きから' : '続きから'}</a>`
+            : html`<button class="btn primary" onClick=${() => startTimer(tr, toast)}><${Icon} name="play" size=${16} />始める</button>`}
           <button class="btn" onClick=${() => onMove(tr)}>ここまで進んだ</button></div>`}
     ${ask.map((l) => html`<${AskMinutes} key=${l.id} tr=${tr} log=${l} toast=${toast} />`)}
     ${logs.length > 0 && html`<${Fold} id=${'track-log-' + tr.id} title="これまで" count=${logs.length} open=${false}>
@@ -192,7 +200,7 @@ export function EditTrack({ tr, subjects, onClose, toast }) {
 }
 
 // いまから勉強: 科目を選ぶ → 何でやるか(動画・参考書・問題集・サイト)を選ぶ → そのまま始める
-export function Chooser({ s, toast, onPlay, onMove }) {
+export function Chooser({ s, toast, onMove }) {
   const subs = s.subjects.filter((x) => (s.tracks || []).some((t) => t.subject_id === x.id));
   const [pick, setPick] = useState(() => { try { return localStorage.getItem('hub:study:pick') || ''; } catch (_) { return ''; } });
   const sub = subs.find((x) => x.id === pick) || subs[0];
@@ -206,8 +214,11 @@ export function Chooser({ s, toast, onPlay, onMove }) {
     <div class="how">${list.map((t) => {
       const total = t.items?.length || 0;
       const where = t.kind === 'video' && t.next_n ? (total && t.next_n > total ? '全部見終わり' : `${t.next_n}本目から`) : shortTitle(t.next_title) || 'はじめから';
-      return html`<button key=${t.id} class=${'howbtn' + (t.started_at ? ' on' : '')} onClick=${() => (t.started_at ? onMove(t) : openTrack(t, onPlay, toast))}>
-        <span class="tag">${KIND[t.kind] || '動画'}</span><b>${t.name}</b><span class="fine">${t.started_at ? '測っています → 押して記録' : where}</span></button>`;
+      const href = t.started_at ? '' : linkOf(t);
+      const inner = html`<span class="tag">${KIND[t.kind] || '動画'}</span><b>${t.name}</b><span class="fine">${t.started_at ? '測っています → 押して記録' : where}</span>`;
+      return href
+        ? html`<a key=${t.id} class="howbtn" href=${href} target="_blank" rel="noopener" onClick=${() => startTimer(t, toast)}>${inner}</a>`
+        : html`<button key=${t.id} class=${'howbtn' + (t.started_at ? ' on' : '')} onClick=${() => (t.started_at ? onMove(t) : startTimer(t, toast))}>${inner}</button>`;
     })}</div>
     ${running.length > 0 && html`<p class="fine">測っているもの：${running.map((t) => t.name).join('、')}</p>`}
   </section>`;
