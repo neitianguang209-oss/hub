@@ -16,6 +16,7 @@
   --c-entame: light-dark(#9a86d6, #b8a6f0);
   --c-health: light-dark(#4fae8b, #7fd0b0);
   --c-set: light-dark(#8f8a99, #b1abbb);
+  --c-study: light-dark(#6c86c9, #9fb4ee);
 
   /* 状態の色(v6でハブ全体を統一): 期限切れ=赤 / 今日=オレンジ / 明日・あと数日=黄 / 今週=黄緑 / それ以降=灰 */
   --d-late: light-dark(#d64541, #ff8a80);
@@ -59,6 +60,7 @@
 :root[data-tab='todo'] { --tc: var(--c-todo); }
 :root[data-tab='entame'] { --tc: var(--c-entame); }
 :root[data-tab='health'] { --tc: var(--c-health); }
+:root[data-tab='study'] { --tc: var(--c-study); }
 :root[data-tab='settings'] { --tc: var(--c-set); }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -527,3 +529,33 @@ textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
 .yb span { font-size: 10px; color: var(--ink3); margin-top: 2px; }
 .lucky { margin: 4px 0 10px; }
 .lucky .list, .lucky .work { background: color-mix(in srgb, var(--c-entame) 10%, var(--card)); border-radius: var(--r-s); }
+
+/* ===== v11 勉強 ===== */
+.study-top { display: flex; align-items: flex-start; gap: 10px; }
+.study-top h2 { margin: 4px 0 0; font-size: 18px; }
+.count { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: var(--ink2); }
+.count b { font-size: 30px; line-height: 1.1; color: var(--tc-ink); }
+.count b small { font-size: 12px; margin-left: 2px; }
+.study-prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.study-prog .bar { flex: 1; }
+.pace { font-size: 13px; margin: 6px 0; padding: 8px 12px; border-radius: var(--r-s); background: var(--tc-soft); }
+.pace.late { color: var(--warn); }
+.study .fold { box-shadow: none; padding: 0; margin: 8px 0; }
+.chrow { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.chrow .grow { min-width: 0; overflow-wrap: anywhere; }
+.chip.step { min-height: 40px; padding: 4px 10px; min-width: 64px; }
+.study-h { font-size: 13px; margin: 14px 0 4px; }
+.scorechart { display: block; width: 100%; height: auto; }
+.scorechart polyline { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; }
+.scorechart circle { fill: var(--tc); }
+.scorechart .pass { stroke: var(--ink3); stroke-dasharray: 4 4; }
+.scorechart text { font-size: 10px; fill: var(--ink3); }
+.scoreform { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.scoreform input[type=number] { flex: 1; min-width: 0; width: 0; }
+.scoreform .datechip { position: relative; display: inline-flex; align-items: center; }
+.scorerow { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.scorerow .grow { flex: 1; }
+.daygrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
+.daygrid span { display: grid; place-items: center; height: 30px; border-radius: 8px; background: var(--bg2); font-size: 11px; color: var(--ink3); }
+.daygrid span.on { background: var(--tc); color: var(--on-tc); font-weight: 700; }
+.daygrid span.today { outline: 2px solid var(--tc); outline-offset: -2px; }

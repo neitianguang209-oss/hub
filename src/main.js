@@ -1,4 +1,4 @@
-// 進捗管理(旧ハブ)の枠: 下のボタンでタブを切り替える(左から ToDo・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
+// 進捗管理(旧ハブ)の枠: 下のボタンでタブを切り替える(左から ToDo・勉強・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today, daysBetween } from './core.js';
@@ -6,6 +6,7 @@ import { Icon } from './icons.js';
 import { TodoTab, todoExport } from './todo/index.js';
 import { EntameTab, entameExport } from './entame/index.js';
 import { HealthTab, healthExport } from './health/index.js';
+import { StudyTab, studyExport } from './study/index.js';
 import { Notify } from './notify.js';
 import * as todoStore from './todo/store.js';
 import * as entameStore from './entame/store.js';
@@ -15,6 +16,7 @@ import { urgent } from './entame/logic.js';
 
 const TABS = [
   { id: 'todo', label: 'ToDo', icon: 'check', color: 'var(--c-todo)', component: TodoTab, exportData: todoExport },
+  { id: 'study', label: '勉強', icon: 'book', color: 'var(--c-study)', component: StudyTab, exportData: studyExport },
   { id: 'entame', label: 'エンタメ', icon: 'film', color: 'var(--c-entame)', component: EntameTab, exportData: entameExport },
   { id: 'health', label: '健康', icon: 'heart', color: 'var(--c-health)', component: HealthTab, exportData: healthExport },
 ];

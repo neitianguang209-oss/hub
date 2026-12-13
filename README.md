@@ -62,4 +62,5 @@
 
 Safari で公開URLを開き(初回は `tools/copy-link.ps1` の合言葉入りリンク)、共有 →「ホーム画面に追加」。
 
+- v11(2026-12-13): 「勉強」タブ(`src/study/`)。表は study_subjects/study_marks/study_records、入口は RPC `study_api`(SQL は supabase/11)。章ごとの 読んだ・解いた、目標日までの日数とペース、過去問の正答率、毎日やる科目は続いた日数
 - v10(2026-12-13): 買い物を 食材・日用品・本・欲しいもの の4つに(`todo_tasks.list_name` に「本」を追加。SQL は supabase/10)。各行の右に「消す」(状態=取り消し。記録は残り、直後なら下の「取り消し」で戻せる。就活の行には付けない=正本は就活アプリ)
