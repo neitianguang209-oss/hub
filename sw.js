@@ -1,12 +1,12 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v20';
+const CACHE_NAME = 'hub-v21';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
   './src/todo/index.js', './src/todo/jobs.js', './src/todo/store.js', './src/todo/quick.js', './src/todo/clean.js',
-  './src/entame/index.js', './src/entame/logic.js', './src/entame/store.js', './src/entame/card.js', './src/entame/detail.js', './src/entame/month.js', './src/entame/cal.js', './src/entame/stars.js', './src/entame/year.js',
-  './src/health/index.js', './src/health/store.js', './src/moved-study.js',
+  './src/entame/logic.js', './src/entame/store.js',
+  './src/health/index.js', './src/health/store.js', './src/moved.js',
   './icons/icon-192.png', './icons/icon-180.png', './icons/favicon-32.png',
 ].map((p) => new URL(p, self.registration.scope).toString());
 const INDEX_URL = new URL('./index.html', self.registration.scope).toString();
@@ -58,13 +58,16 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (_) { d = { body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(d.title || '進捗管理', {
+  event.waitUntil(self.registration.showNotification(d.title || 'くらし', {
     body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag || 'hub-morning', data: { url: d.url || './' },
   }));
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || './', self.registration.scope).toString();
+  const to = event.notification.data?.url || './';
+  // エンタメの通知は別アプリ「みるもの」を開く
+  if (to.includes('#/entame')) { event.waitUntil(self.clients.openWindow(new URL('../mirumono/#/works', self.registration.scope).toString())); return; }
+  const url = new URL(to, self.registration.scope).toString();
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const c = list.find((x) => x.url.startsWith(self.registration.scope));
     if (c) { c.navigate(url).catch(() => {}); return c.focus(); }

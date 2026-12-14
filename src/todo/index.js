@@ -1,10 +1,11 @@
-// ToDo タブ(v7): きょう(今日やること → これから1週間 → 掃除・エンタメ・健康) と、リスト(To Do・就活・掃除・買い物・作る/直す)。
+// くらしの本体。下のボタンの きょう(#/today)・リスト(#/list: To Do・就活・作る/直す)・買い物(#/shop)・掃除(#/clean) を section で切り替える
 // どの画面でも右下の「＋」から1行で足せる(期限・くり返し・リストは文字から読み取る)。押したらすぐ画面に出て、電波がなくても端末にためる
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ring, html, today, daysBetween, dateShort, dateJa, addDays, lsGet, lsSet, Sheet, useToast, dueClass, dueLabel, DUE_GROUPS, DUE_COLOR, copyText, Fold, LinkList,
 } from '../core.js';
 import { usePrefs, setPref } from '../prefs.js';
+import { MOODS } from '../health/index.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 import * as outbox from '../outbox.js';
@@ -44,8 +45,11 @@ const STATUSES = ['未着手', '依頼中', '確認待ち', '完了'];
 const isOpen = (x) => x.status !== '完了' && x.status !== '取り消し';
 const copyBody = (x) => (x.notes ? `${x.title}\n\n${x.notes}` : x.title);
 const isShop = (l) => SHOP.includes(l);
-// URL の #/todo/〇〇 で開く画面(ホーム画面のショートカット・通知から)
-const PAGE_ALIAS = { shop: '買い物', kaimono: '買い物', today: 'today', todo: 'To Doリスト', clean: '掃除', job: '就活', make: '作りたい・直したい', late: 'due:late' };
+// URL の #/list/〇〇 の名前と、リスト
+const LIST_SLUG = { 'To Doリスト': 'todo', 就活: 'job', '作りたい・直したい': 'make' };
+const LIST_VIEWS = Object.keys(LIST_SLUG);
+const MOOD_JA = Object.fromEntries(MOODS);
+const TITLE = { today: 'きょう', list: 'リスト', shop: '買い物', clean: '掃除' };
 
 const useStores = () => {
   const [s, setS] = useState(store.getState);
@@ -315,7 +319,14 @@ function Today({ s, e, h, t, rowProps, go, toast, onJob }) {
     for (const x of late) { try { await store.change(x.id, { due: addDays(t, 1) }); } catch (err) { toast({ text: err.message }); return; } }
     toast({ text: `${late.length}件を明日に回しました` });
   };
+  const [movedHidden, setMovedHidden] = useState(() => !!lsGet('hub:moved:hide'));
   return html`<div>
+    ${!movedHidden && t < '2027-01-15' && html`<section class="card">
+      <h3><span class="dot"></span>勉強とエンタメは引っ越しました</h3>
+      <p class="muted">記録はそのまま入っています。開いて、共有 →「ホーム画面に追加」をしてください。</p>
+      <div class="btnrow"><a class="btn soft" href="../manabi/">まなび(勉強)</a><a class="btn soft" href="../mirumono/">みるもの(映画・ドラマ)</a>
+        <button class="link" onClick=${() => { lsSet('hub:moved:hide', '1'); setMovedHidden(true); }}>閉じる</button></div>
+    </section>`}
     <section class="hero">
       <div class="grow"><p class="hello">${dateJa(t)}</p>
         <p class="cheer">${left === 0 ? (doneToday ? '今日の分はぜんぶ終わり。おつかれさま' : '今日までのものはありません') : `今日の分は あと${left}件`}</p>
@@ -348,17 +359,13 @@ function Today({ s, e, h, t, rowProps, go, toast, onJob }) {
     ${ONCE.map((l) => { const n = open.filter((x) => x.list === l).length; return n > 0 && html`<button key=${l} class="mini card" style=${{ margin: '12px 0', padding: '10px 16px' }} onClick=${() => { lsSet('hub:todo:shop', l); go('買い物'); }}>
       <span class="dot" style=${{ background: LIST_COLOR[l] }}></span><span class="grow"><span class="ttl">${l}</span></span><span class="when">${n}件 ›</span></button>`; })}
 
-    <${Fold} id="today-entame" tc="var(--c-entame)" title="配信終了が近い" right=${html`<a class="more-link" href="#/entame">エンタメ ›</a>`}>
-      ${urg.map((u) => html`<a class="mini" key=${u.w.id} href="#/entame"><span class="grow"><span class="ttl">${u.w.title}</span><span class="fine">${u.why}</span></span>
-        <span class="when" style=${{ '--c': DUE_COLOR[dueClass(u.until, t)] }}>${dateShort(u.until)}まで</span></a>`)}
-      ${!urg.length && html`<p class="muted">${e.works.length ? '期限つきで見られる作品はありません。' : '読み込み中…'}</p>`}<//>
+    ${urg.length > 0 && html`<${Fold} id="today-entame" tc="var(--c-entame)" title="配信終了が近い" right=${html`<a class="more-link" href="../mirumono/#/works">みるもの ›</a>`}>
+      ${urg.map((u) => html`<a class="mini" key=${u.w.id} href="../mirumono/#/works"><span class="grow"><span class="ttl">${u.w.title}</span><span class="fine">${u.why}</span></span>
+        <span class="when" style=${{ '--c': DUE_COLOR[dueClass(u.until, t)] }}>${dateShort(u.until)}まで</span></a>`)}<//>`}
 
-    <${Fold} id="today-health" tc="var(--c-health)" title="今週の健康（平均）" right=${html`<a class="more-link" href="#/health">健康 ›</a>`}>
-      <a class="stat-row" href="#/health" style=${{ margin: 0 }}>
-        <div><b class="num">${wk.steps == null ? '—' : Math.round(wk.steps).toLocaleString()}</b><span class="fine">歩</span></div>
-        <div><b class="num">${health.fmtSleep(wk.sleep == null ? null : Math.round(wk.sleep))}</b><span class="fine">睡眠</span></div>
-        <div><b class="num">${wk.weight == null ? '—' : wk.weight.toFixed(1)}</b><span class="fine">kg・筋トレ${wk.workouts}回</span></div>
-      </a><//>
+    <a class="mini card" href="#/health" style=${{ margin: '12px 0', padding: '12px 16px' }}>
+      <span class="dot" style=${{ background: 'var(--c-health)' }}></span><span class="grow"><span class="ttl">健康(今週の平均)</span>
+        <span class="fine">${wk.steps == null ? '歩数 —' : `${Math.round(wk.steps).toLocaleString()}歩`} ・ 睡眠 ${health.fmtSleep(wk.sleep == null ? null : Math.round(wk.sleep))} ・ 気分 ${wk.mood == null ? '—' : MOOD_JA[Math.round(wk.mood)]}</span></span><span class="when">›</span></a>
   </div>`;
 }
 
@@ -388,17 +395,18 @@ function DueList({ s, t, which, rowProps, go, toast, onJob }) {
 
 /* ---- リストの並びと通知(全端末共通) ---- */
 function ListSettings({ prefs, onClose, toast }) {
-  const order = orderOf(prefs);
+  const all = orderOf(prefs);
+  const order = all.filter((k) => LIST_VIEWS.includes(k));
   const move = async (i, d) => {
     const o = [...order];
     [o[i], o[i + d]] = [o[i + d], o[i]];
-    try { await setPref('todo_order', o); } catch (e) { toast({ text: e.message }); }
+    try { await setPref('todo_order', [...o, ...all.filter((k) => !LIST_VIEWS.includes(k))]); } catch (e) { toast({ text: e.message }); }
   };
   const flip = async (l) => {
     try { await setPref('notify_lists', { ...(prefs.notify_lists || {}), [l]: !notifyOn(prefs, l) }); } catch (e) { toast({ text: e.message }); }
   };
   return html`<${Sheet} title="リストの設定" onClose=${onClose}>
-    <h3>並び（「きょう」の次から。全部の端末で同じ並びになります）</h3>
+    <h3>並び（全部の端末で同じ並びになります）</h3>
     <div class="list">${order.map((k, i) => html`<div class="orderrow" key=${k} style=${{ '--lc': LISTS[k][1] || LIST_COLOR[k] }}>
       <span class="grow"><i class="sw"></i>${LISTS[k][0]}</span>
       <button class="btn small" disabled=${i === 0} onClick=${() => move(i, -1)} aria-label=${`${LISTS[k][0]}を上へ`}>↑</button>
@@ -522,30 +530,30 @@ function Search({ s, t, rowProps, onClose }) {
   <//>`;
 }
 
-export function TodoTab({ page }) {
+export function TodoTab({ section = 'today', page = '' }) {
   const [s, e, h] = useStores();
   const q = useOutbox();
   const t = today();
   const prefs = usePrefs();
   const [setOpen, setSetOpen] = useState(false);
-  const [view, setView0] = useState(() => { const v = lsGet('hub:todo:view') || 'today'; return v === '欲しいもの' || v.startsWith('due:') ? (v === '欲しいもの' ? '買い物' : 'today') : v; });
-  const setView = (v) => { if (v === '欲しいもの') { lsSet('hub:todo:shop', '欲しいもの'); v = '買い物'; } setView0(v); };
-  const views = [['today', 'きょう', 'var(--c-todo)'], ...orderOf(prefs).map((k) => [k, ...LISTS[k]])];
+  // 画面は URL で決まる
+  const view = section === 'shop' ? '買い物' : section === 'clean' ? '掃除'
+    : section === 'list' ? (LIST_VIEWS.find((k) => LIST_SLUG[k] === page) || LIST_VIEWS.find((k) => k === lsGet('hub:todo:list')) || 'To Doリスト')
+    : page.startsWith('due:') ? page : 'today';
+  const setView = (v) => {
+    if (v === '欲しいもの') { lsSet('hub:todo:shop', v); v = '買い物'; }
+    location.hash = v === 'today' ? '#/today' : v.startsWith('due:') ? `#/today/${v}` : v === '買い物' ? '#/shop' : v === '掃除' ? '#/clean' : `#/list/${LIST_SLUG[v]}`;
+  };
+  const views = orderOf(prefs).filter((k) => LIST_VIEWS.includes(k)).map((k) => [k, ...LISTS[k]]);
   const [who, setWho] = useState('');
   const [openId, setOpenId] = useState(null);
   const [jobId, setJobId] = useState(null);
   const [quick, setQuick] = useState(null); // null か 最初の文字
   const [finding, setFinding] = useState(false);
   const [toast, toastView] = useToast();
-  useEffect(() => { lsSet('hub:todo:view', view.startsWith('due:') ? 'today' : view); window.scrollTo(0, 0); }, [view]);
-  // #/todo/shop などで開いたとき
-  useEffect(() => {
-    if (!page) return;
-    const p = decodeURIComponent(page);
-    if (p === 'add') { setQuick(''); window.history.replaceState(null, '', '#/todo'); return; }
-    const v = PAGE_ALIAS[p] || p;
-    if (v === 'today' || v.startsWith('due:') || LISTS[v]) setView(v);
-  }, [page]);
+  useEffect(() => { if (section === 'list') lsSet('hub:todo:list', view); }, [view]);
+  // #/today/add(ホーム画面のショートカット)は、そのまま足す画面を開く
+  useEffect(() => { if (page === 'add') { setQuick(''); window.history.replaceState(null, '', `#/${section}`); } }, [section, page]);
 
   const toggle = async (x, doneOn) => {
     const before = x.status;
@@ -597,14 +605,14 @@ export function TodoTab({ page }) {
   const unsent = q.filter((x) => x.kind.startsWith('todo')).length;
 
   return html`<div class="page">
-    <header class="top"><h1>ToDo</h1>
+    <header class="top"><h1>${TITLE[section]}</h1>
       ${unsent > 0 && html`<button class="chip warnchip" onClick=${() => outbox.flush().then(() => store.load())}>未送信 ${unsent}件・送る</button>`}
       <button class="iconbtn" onClick=${() => setFinding(true)} aria-label="ToDoを探す"><${Icon} name="search" size=${19} /></button>
       <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => { store.load(); entame.load(); health.load(); }} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
     ${s.error && html`<p class="notice">${s.error}${s.syncedAt && !/端末/.test(s.error) ? `（${dateShort(s.syncedAt.slice(0, 10))}の控えを表示中）` : ''}${s.error === '合言葉がちがいます' ? html` <a class="link" href="#/settings">設定で入れ直す</a>` : ''}</p>`}
-    <div class="subtabs" role="tablist">${views.map(([id, l, c]) => html`<button key=${id} role="tab" aria-selected=${view === id || (id === 'today' && view.startsWith('due:'))} class=${view === id || (id === 'today' && view.startsWith('due:')) ? 'on' : ''}
+    ${section === 'list' && html`<div class="subtabs" role="tablist">${views.map(([id, l, c]) => html`<button key=${id} role="tab" aria-selected=${view === id} class=${view === id ? 'on' : ''}
       style=${{ '--sc': c || LIST_COLOR[id] }} onClick=${() => setView(id)}>${l}${count(id) > 0 && html`<span class=${'n num' + (hot(id) && view !== id ? ' hot' : '')}>${count(id)}</span>`}</button>`)}
-      <button class="sort" onClick=${() => setSetOpen(true)} aria-label="リストの並びと通知を変える">設定</button></div>
+      <button class="sort" onClick=${() => setSetOpen(true)} aria-label="リストの並びと通知を変える">設定</button></div>`}
 
     ${view === 'today' && html`<${Today} s=${s} e=${e} h=${h} t=${t} rowProps=${rowProps} go=${setView} toast=${toast} onJob=${setJobId} />`}
     ${view.startsWith('due:') && html`<${DueList} s=${s} t=${t} which=${view.slice(4)} rowProps=${{ ...rowProps, showList: false }} go=${setView} toast=${toast} onJob=${setJobId} />`}

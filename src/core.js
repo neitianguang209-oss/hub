@@ -1,4 +1,4 @@
-// 進捗管理(旧ハブ)全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
+// くらし(旧・進捗管理)全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
 import React from 'react';
 import htm from 'htm';
 

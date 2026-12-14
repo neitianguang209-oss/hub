@@ -1,6 +1,6 @@
 // 通知(Web Push)。毎朝7時半ごろ、ToDo・エンタメ・健康をそれぞれ別の通知で(題がセクション名なので、どこからか一目で分かる)。
-// ToDo のどのリストを通知するかは全端末共通で、ToDo タブの「並べ替え」から選ぶ
-// iPhone は「ホーム画面に追加」した進捗管理から開いたときだけ使える(iOS 16.4 以降)
+// ToDo のどのリストを通知するかは全端末共通で、「リスト」の上の「設定」から選ぶ
+// iPhone は「ホーム画面に追加」した「くらし」から開いたときだけ使える(iOS 16.4 以降)
 import React, { useEffect, useState } from 'react';
 import { html, rpc, lsJson, lsSet } from './core.js';
 
@@ -33,7 +33,7 @@ export function Notify() {
     setBusy(true); setMsg('');
     try {
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') throw new Error('通知が許可されませんでした。端末の設定 → 通知 → 進捗管理(前に「ハブ」の名前で入れたならハブ) で許可してください');
+      if (perm !== 'granted') throw new Error('通知が許可されませんでした。端末の設定 → 通知 → くらし(前の名前で入れたなら「進捗管理」か「ハブ」) で許可してください');
       const reg = await navigator.serviceWorker.ready;
       const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(VAPID) });
       await send(s, prefs);
@@ -59,7 +59,7 @@ export function Notify() {
   if (local) return html`<p class="muted">このPCの確認用の画面では通知は使いません(公開版で設定してください)。</p>`;
   if (!supported()) {
     return html`<p class="muted">${isIOS() && !standalone()
-      ? 'iPhone では、Safari の共有 →「ホーム画面に追加」で入れた進捗管理から開くと通知を使えます(iOS 16.4 以降)。'
+      ? 'iPhone では、Safari の共有 →「ホーム画面に追加」で入れた「くらし」から開くと通知を使えます(iOS 16.4 以降)。'
       : 'この端末・ブラウザは通知に対応していません。'}</p>`;
   }
   return html`<div>
@@ -70,6 +70,6 @@ export function Notify() {
         : html`<button class="btn primary" disabled=${busy} onClick=${on}>通知をオンにする</button>`}
     </div>
     ${msg && html`<p class="muted">${msg}</p>`}
-    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/todo">ToDo タブ</a>の「並べ替え」から選べます。</p>
+    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/list">リスト</a>の上の「設定」から選べます。</p>
   </div>`;
 }

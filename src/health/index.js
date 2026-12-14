@@ -302,7 +302,7 @@ export function HealthTab() {
       <span class="grow">${range.label}</span>
       <button class="iconbtn" disabled=${atNow} onClick=${() => setAnchor(shift(period, anchor, 1))} aria-label="次の期間">›</button></div></div>`;
   return html`<div class="page">
-    <header class="top"><h1>健康<small>${dateShort(weekStart(t))}〜の週</small></h1>
+    <header class="top"><a class="back" href="#/today">‹ 戻る</a><h1>健康<small>${dateShort(weekStart(t))}〜の週</small></h1>
       <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
     ${s.error && html`<p class="notice">${s.error}</p>`}
     <div class="metrics">

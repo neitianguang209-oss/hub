@@ -1,25 +1,25 @@
-// 進捗管理(旧ハブ)の枠: 下のボタンでタブを切り替える(左から ToDo・勉強・エンタメ・健康・設定)。機能を足すときは TABS に1行足す
+// くらし(旧・進捗管理)の枠: 下のボタンは きょう・リスト・買い物・掃除・設定。健康は「きょう」の下の1行から開く。
+// 勉強は「まなび」、エンタメは「みるもの」へ引っ越した
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today, daysBetween } from './core.js';
+import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today } from './core.js';
 import { Icon } from './icons.js';
 import { TodoTab, todoExport } from './todo/index.js';
-import { EntameTab, entameExport } from './entame/index.js';
 import { HealthTab, healthExport } from './health/index.js';
-import { StudyMoved } from './moved-study.js';
+import { Moved } from './moved.js';
 import { Notify } from './notify.js';
 import * as todoStore from './todo/store.js';
 import * as entameStore from './entame/store.js';
 import * as prefs from './prefs.js';
 import * as outbox from './outbox.js';
-import { urgent } from './entame/logic.js';
 
 const TABS = [
-  { id: 'todo', label: 'ToDo', icon: 'check', color: 'var(--c-todo)', component: TodoTab, exportData: todoExport },
-  { id: 'study', label: '勉強', icon: 'book', color: 'var(--c-study)', component: StudyMoved },
-  { id: 'entame', label: 'エンタメ', icon: 'film', color: 'var(--c-entame)', component: EntameTab, exportData: entameExport },
-  { id: 'health', label: '健康', icon: 'heart', color: 'var(--c-health)', component: HealthTab, exportData: healthExport },
+  { id: 'today', label: 'きょう', icon: 'home', color: 'var(--c-todo)' },
+  { id: 'list', label: 'リスト', icon: 'check', color: 'var(--l-todo)' },
+  { id: 'shop', label: '買い物', icon: 'cart', color: 'var(--l-food)' },
+  { id: 'clean', label: '掃除', icon: 'broom', color: 'var(--l-clean)' },
 ];
+const EXPORTS = { todo: todoExport, health: healthExport };
 
 takeKeyFromUrl();
 
@@ -34,16 +34,22 @@ function applyTheme(v) {
 }
 applyTheme(lsGet('hub:theme') || '');
 
+// 前の版の場所(通知・ショートカット・ブックマーク)も開けるようにしておく
+const OLD = { shop: 'shop', kaimono: 'shop', clean: 'clean', todo: 'list/todo', job: 'list/job', make: 'list/make', late: 'today/due:late', today: 'today', add: 'today/add' };
 const parse = () => {
-  const [tab, page] = location.hash.replace(/^#\/?/, '').split('/');
-  if (tab === 'settings') return { tab: 'settings' };
-  // タブの指定なしで開いたとき(ホーム画面のアイコン)は ToDo の「きょう」から
-  return { tab: TABS.some((t) => t.id === tab) ? tab : 'todo', page: page || '' };
+  let path = location.hash.replace(/^#\/?/, '');
+  try { path = decodeURIComponent(path); } catch { /* そのまま */ }
+  let [tab, page = ''] = path.split('/');
+  if (tab === 'todo') [tab, page = ''] = (OLD[page] || 'today').split('/');
+  if (tab === 'settings' || tab === 'health') return { tab, page: '' };
+  if (tab === 'study' || tab === 'entame') return { tab: 'moved', page: tab };
+  // 指定なしで開いたとき(ホーム画面のアイコン)は「きょう」
+  return TABS.some((t) => t.id === tab) ? { tab, page } : { tab: 'today', page: '' };
 };
 
 // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
 function KeyGate({ onDone }) {
-  const open = async () => { if (await window.Aikotoba?.ask({ app: '進捗管理' })) onDone(); };
+  const open = async () => { if (await window.Aikotoba?.ask({ app: 'くらし' })) onDone(); };
   useEffect(() => { open(); }, []);
   return html`<div class="card gate">
     <h2>合言葉を入れてください</h2>
@@ -69,7 +75,7 @@ function Devices() {
     ${list && html`<ul class="dev-list">${list.map((d) => html`<li key=${d.id}>
       <span>${d.label.replace(/^端末:/, '')}<small class="fine"> ${(d.created_at || '').slice(0, 10)}${d.me ? '・この端末' : ''}</small></span>
       ${!d.me && html`<button class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
-    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: '進捗管理' })}>合言葉を入れ直す</button>
+    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: 'くらし' })}>合言葉を入れ直す</button>
   </section>`;
 }
 
@@ -77,10 +83,10 @@ function Settings({ onKey }) {
   const [theme, setTheme] = useState(lsGet('hub:theme') || '');
   const pickTheme = (v) => { setTheme(v); lsSet('hub:theme', v || null); applyTheme(v); };
   const download = () => {
-    const data = Object.fromEntries(TABS.map((t) => [t.id, t.exportData?.() ?? null]));
+    const data = Object.fromEntries(Object.entries(EXPORTS).map(([k, f]) => [k, f()]));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-    a.download = `hub-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `kurashi-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
@@ -89,6 +95,10 @@ function Settings({ onKey }) {
     <section class="card"><h3><span class="dot"></span>通知</h3><${Notify} /></section>
     <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
     <${Unsent} />
+    <section class="card"><h3><span class="dot"></span>ほかのアプリ</h3>
+      <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a>
+      <a class="mini" href="../mirumono/"><span class="grow ttl">みるもの(映画・ドラマ・アニメ)</span></a>
+      <a class="mini" href="#/health"><span class="grow ttl">健康</span></a></section>
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
     ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
   </div>`;
@@ -106,28 +116,23 @@ function Unsent() {
     <button class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
 }
 
-// 下のボタンのしるし: ToDo は期限切れ+今日、エンタメは配信終了が3日以内
-function useBadges() {
-  const [s, setS] = useState({ todo: todoStore.getState(), entame: entameStore.getState() });
-  useEffect(() => {
-    const a = todoStore.subscribe((x) => setS((p) => ({ ...p, todo: x })));
-    const b = entameStore.subscribe((x) => setS((p) => ({ ...p, entame: x })));
-    return () => { a(); b(); };
-  }, []);
+// 「きょう」のしるしとアプリの数字: 期限切れ+今日
+function useBadge() {
+  const [s, setS] = useState(todoStore.getState);
+  useEffect(() => todoStore.subscribe(setS), []);
   const t = today();
-  const late = s.todo.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t).length
-    + s.todo.jobs.filter((j) => j.due && j.due <= t && j.due >= t).length;
-  const ends = urgent(s.entame.works, s.entame.plans || [], t).filter((u) => daysBetween(t, u.until) <= 3).length;
+  const late = s.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t).length
+    + s.jobs.filter((j) => j.due === t).length;
   useEffect(() => {
     if (navigator.setAppBadge) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge?.())?.catch?.(() => {});
   }, [late]);
-  return { todo: late, entame: ends };
+  return late;
 }
 
 function App() {
   const [route, setRoute] = useState(parse);
   const [hasKey, setHasKey] = useState(!!getKey());
-  const badges = useBadges();
+  const badge = useBadge();
   useEffect(() => {
     const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', f);
@@ -135,20 +140,26 @@ function App() {
   }, []);
   // 裏でも読み込んでおく(しるしと「きょう」のため)
   useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); entameStore.load(); prefs.load(); }); } }, [hasKey]);
-  const tab = TABS.find((t) => t.id === route.tab);
-  useEffect(() => { document.documentElement.dataset.tab = route.tab; }, [route.tab]);
+  useEffect(() => { document.documentElement.dataset.tab = route.tab === 'health' || route.tab === 'settings' ? route.tab : 'todo'; }, [route.tab]);
+  // 健康と引っ越し案内は「きょう」の下
+  const on = route.tab === 'health' || route.tab === 'moved' ? 'today' : route.tab;
+  const view = () => {
+    if (!hasKey) return html`<${KeyGate} onDone=${() => setHasKey(true)} />`;
+    if (route.tab === 'settings') return html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/today'; }} />`;
+    if (route.tab === 'health') return html`<${HealthTab} />`;
+    if (route.tab === 'moved') return html`<${Moved} what=${route.page} />`;
+    return html`<${TodoTab} section=${route.tab} page=${route.page} />`;
+  };
   return html`<div class="shell">
     <main class="main">
-      ${!hasKey ? html`<${KeyGate} onDone=${() => setHasKey(true)} />`
-        : route.tab === 'settings' ? html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/todo'; }} />`
-        : html`<${tab.component} page=${route.page} />`}
+      ${view()}
       <div class="bottom-space"></div>
     </main>
     <nav class="tabbar">
-      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${route.tab === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${route.tab === t.id ? 'page' : null}>
+      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
         <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
-        ${badges[t.id] > 0 && html`<span class=${'badge' + (t.id === 'entame' ? ' soon' : '')} aria-label=${t.id === 'todo' ? `期限切れ・今日 ${badges[t.id]}件` : `配信終了が近い ${badges[t.id]}件`}>${badges[t.id]}</span>`}</a>`)}
-      <a href="#/settings" class=${route.tab === 'settings' ? 'on' : ''} style=${{ '--tabc': 'var(--c-set)' }}><span class="pill"><${Icon} name="gear" /></span>設定</a>
+        ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`期限切れ・今日 ${badge}件`}>${badge}</span>`}</a>`)}
+      <a href="#/settings" class=${on === 'settings' ? 'on' : ''} style=${{ '--tabc': 'var(--c-set)' }}><span class="pill"><${Icon} name="gear" /></span>設定</a>
     </nav>
   </div>`;
 }
