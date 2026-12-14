@@ -1,4 +1,4 @@
-// くらし(旧・進捗管理)の枠: 下のボタンは きょう・リスト・買い物・掃除・設定。健康は「きょう」の下の1行から開く。
+// 進捗管理(旧ハブ)の枠: 下のボタンは きょう・リスト・買い物・掃除・設定。健康は「きょう」の下の1行から開く。
 // 勉強は「まなび」、エンタメは「みるもの」へ引っ越した
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -49,7 +49,7 @@ const parse = () => {
 
 // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
 function KeyGate({ onDone }) {
-  const open = async () => { if (await window.Aikotoba?.ask({ app: 'くらし' })) onDone(); };
+  const open = async () => { if (await window.Aikotoba?.ask({ app: '進捗管理' })) onDone(); };
   useEffect(() => { open(); }, []);
   return html`<div class="card gate">
     <h2>合言葉を入れてください</h2>
@@ -75,7 +75,7 @@ function Devices() {
     ${list && html`<ul class="dev-list">${list.map((d) => html`<li key=${d.id}>
       <span>${d.label.replace(/^端末:/, '')}<small class="fine"> ${(d.created_at || '').slice(0, 10)}${d.me ? '・この端末' : ''}</small></span>
       ${!d.me && html`<button class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
-    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: 'くらし' })}>合言葉を入れ直す</button>
+    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: '進捗管理' })}>合言葉を入れ直す</button>
   </section>`;
 }
 

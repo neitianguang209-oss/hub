@@ -1,6 +1,6 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v21';
+const CACHE_NAME = 'hub-v22';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (_) { d = { body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(d.title || 'くらし', {
+  event.waitUntil(self.registration.showNotification(d.title || '進捗管理', {
     body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag || 'hub-morning', data: { url: d.url || './' },
   }));
 });

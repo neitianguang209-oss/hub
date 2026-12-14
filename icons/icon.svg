@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- くらし(家): 手描き線画(生成りの地に、ゆらいだ墨の線) -->
+  <!-- hub: 手描き線画(生成りの地に、ゆらいだ墨の線) -->
   <defs>
     <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
       <feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="2" seed="3"/>
@@ -13,10 +13,14 @@
   <rect width="1024" height="1024" fill="#faf7f1"/>
   <g stroke-linecap="round" stroke-linejoin="round" transform="translate(512 512) scale(.86) translate(-512 -512)">
     <g filter="url(#wob)"><g>
-      <g fill="none" stroke="#7b706a" stroke-width="32"><path d="M250 500 L512 274 L774 500"/><path d="M312 462 V750 H712 V462"/><path d="M452 750 V612 Q452 578 486 578 H538 Q572 578 572 612 V750"/><path d="M650 392 V308 H706 V440"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M512 262 A250 250 0 0 1 512 762" stroke-width="32"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M512 762 A250 250 0 0 1 512 262" stroke-width="32" stroke-dasharray="46 54" stroke-dashoffset="-30"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M404 516 L482 594 L636 432" stroke-width="34"/></g>
     </g></g>
     <g filter="url(#wob2)" opacity=".35" style="mix-blend-mode:multiply"><g>
-      <g fill="none" stroke="#7b706a" stroke-width="32"><path d="M250 500 L512 274 L774 500"/><path d="M312 462 V750 H712 V462"/><path d="M452 750 V612 Q452 578 486 578 H538 Q572 578 572 612 V750"/><path d="M650 392 V308 H706 V440"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M512 262 A250 250 0 0 1 512 762" stroke-width="32"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M512 762 A250 250 0 0 1 512 262" stroke-width="32" stroke-dasharray="46 54" stroke-dashoffset="-30"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M404 516 L482 594 L636 432" stroke-width="34"/></g>
     </g></g>
   </g>
 </svg>

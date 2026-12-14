@@ -1,4 +1,4 @@
-// くらしの本体。下のボタンの きょう(#/today)・リスト(#/list: To Do・就活・作る/直す)・買い物(#/shop)・掃除(#/clean) を section で切り替える
+// 進捗管理の本体。下のボタンの きょう(#/today)・リスト(#/list: To Do・就活・作る/直す)・買い物(#/shop)・掃除(#/clean) を section で切り替える
 // どの画面でも右下の「＋」から1行で足せる(期限・くり返し・リストは文字から読み取る)。押したらすぐ画面に出て、電波がなくても端末にためる
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
