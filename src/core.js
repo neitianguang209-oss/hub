@@ -164,6 +164,20 @@ export function Fold({ id, title, right, count, open: defOpen = true, tc, childr
   </section>`;
 }
 
+// 一覧の中の小さなまとまり(v17)。見出しを押すと開け閉め。開け閉めは Fold と同じところに覚える
+export function Group({ id, label, count, color, note, right, open: defOpen = true, children }) {
+  const [open, setOpen] = React.useState(() => { const v = lsJson(FOLD_KEY, {})[id]; return v == null ? defOpen : v; });
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    lsSet(FOLD_KEY, JSON.stringify({ ...lsJson(FOLD_KEY, {}), [id]: next }));
+  };
+  return html`<div class=${'group' + (open ? ' open' : '')}>
+    <h3 class="grp" style=${color ? { '--gc': color } : null}><button type="button" class="grp-t" aria-expanded=${open} onClick=${toggle}><span class="name">${label}</span>${count != null && html`<small>${count}</small>`}${note && html`<small class="note">${note}</small>`}<span class="chev" aria-hidden="true"></span></button>${right}</h3>
+    ${open && children}
+  </div>`;
+}
+
 // メモの中の URL を押せるように・コピーできるようにする(就活のマイページなど)
 const URL_RE = /https?:\/\/[^\s<>"'）」』】]+/g;
 const ID_RE = /(?:ログイン|マイページ|会員|受験|応募者)?\s*ID\s*[:：]\s*([A-Za-z0-9@._\-]+)/gi;

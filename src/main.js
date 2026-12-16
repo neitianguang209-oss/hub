@@ -9,7 +9,6 @@ import { HealthTab, healthExport } from './health/index.js';
 import { Moved } from './moved.js';
 import { Notify } from './notify.js';
 import * as todoStore from './todo/store.js';
-import * as entameStore from './entame/store.js';
 import * as prefs from './prefs.js';
 import * as outbox from './outbox.js';
 
@@ -133,13 +132,14 @@ function App() {
   const [route, setRoute] = useState(parse);
   const [hasKey, setHasKey] = useState(!!getKey());
   const badge = useBadge();
+  const hiddenTabs = prefs.usePrefs().hidden_tabs || [];
   useEffect(() => {
     const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
   // 裏でも読み込んでおく(しるしと「きょう」のため)
-  useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); entameStore.load(); prefs.load(); }); } }, [hasKey]);
+  useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); prefs.load(); }); } }, [hasKey]);
   useEffect(() => { document.documentElement.dataset.tab = route.tab === 'health' || route.tab === 'settings' ? route.tab : 'todo'; }, [route.tab]);
   // 健康と引っ越し案内は「きょう」の下
   const on = route.tab === 'health' || route.tab === 'moved' ? 'today' : route.tab;
@@ -156,7 +156,7 @@ function App() {
       <div class="bottom-space"></div>
     </main>
     <nav class="tabbar">
-      ${TABS.map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
+      ${TABS.filter((t) => !hiddenTabs.includes(t.id) || on === t.id).map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
         <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
         ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`期限切れ・今日 ${badge}件`}>${badge}</span>`}</a>`)}
       <a href="#/settings" class=${on === 'settings' ? 'on' : ''} style=${{ '--tabc': 'var(--c-set)' }}><span class="pill"><${Icon} name="gear" /></span>設定</a>

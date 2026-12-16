@@ -1,6 +1,6 @@
 // 就活の締切。正本は就活アプリ。ここで済みにすると、就活アプリと Google ToDo にも反映される
-import React, { useState } from 'react';
-import { html, daysBetween, dateShort, Sheet, dueClass, findUrls, findIds, LinkList, copyText } from '../core.js';
+import React, { useEffect, useState } from 'react';
+import { html, daysBetween, dateShort, Sheet, dueClass, findUrls, findIds, LinkList, copyText, lsGet, lsSet, Group, DUE_GROUPS, DUE_COLOR } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 
@@ -48,7 +48,26 @@ export function JobSheet({ j, t, toast, onClose }) {
     </div><//>`;
 }
 
+// 会社名 = 題の最初の空白まで(「日清食品　ES提出」→ 日清食品)
+const companyOf = (j) => j.title.trim().split(/[\s　]+/)[0];
+const byDue = (a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999'));
+
+function JobGroups({ jobs, t, mode, row }) {
+  if (mode === 'company') {
+    const m = new Map();
+    [...jobs].sort(byDue).forEach((j) => { const c = companyOf(j); if (!m.has(c)) m.set(c, []); m.get(c).push(j); });
+    return [...m].map(([c, js]) => html`<${Group} key=${'job:c:' + c} id=${'job:c:' + c} label=${c} count=${js.length} open=${false}
+      color=${js[0].due ? DUE_COLOR[dueClass(js[0].due, t)] : 'var(--ink3)'} note=${jobWhen(js[0], t)}><div class="list">${js.map(row)}</div><//>`);
+  }
+  return DUE_GROUPS.map(([k, l]) => {
+    const js = jobs.filter((j) => dueClass(j.due, t) === k).sort(byDue);
+    return js.length > 0 && html`<${Group} key=${'job:d:' + k} id=${'job:d:' + k} label=${l} count=${js.length} color=${DUE_COLOR[k]}><div class="list">${js.map(row)}</div><//>`;
+  });
+}
+
 export function Jobs({ jobs, t, loading, toast }) {
+  const [mode, setMode] = useState(lsGet('hub:job:mode') || 'due');
+  useEffect(() => lsSet('hub:job:mode', mode), [mode]);
   const [busy, setBusy] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -77,7 +96,8 @@ export function Jobs({ jobs, t, loading, toast }) {
       <div class="two"><label>締切日<input type="date" value=${f.due} onChange=${up('due')} /></label><label>時刻(分かれば)<input type="time" value=${f.time} onChange=${up('time')} /></label></div>
       ${msg && html`<p class="warn">${msg}</p>`}
       <button class="btn primary" disabled=${busy === 'add'}>足す</button></form>`}
-    <div class="list">${rest.map(row)}</div>
+    <div class="seg" role="group" aria-label="まとめ方">${[['due', '期限ごと'], ['company', '会社ごと']].map(([k, l]) => html`<button type="button" key=${k} class=${mode === k ? 'on' : ''} aria-pressed=${mode === k} onClick=${() => setMode(k)}>${l}</button>`)}</div>
+    <${JobGroups} jobs=${rest} t=${t} mode=${mode} row=${row} />
     ${!rest.length && html`<p class="empty">${loading && !jobs.length ? '読み込み中…' : '残っている締切はありません。'}</p>`}
     ${late.length > 0 && html`<details class="hidden-list"><summary>期限を過ぎたもの（${late.length}）</summary><div class="list">${late.map(row)}</div></details>`}
     <p class="fine"><a class="link" href="https://neitianguang209-oss.github.io/shukatsu-app/" target="_blank" rel="noopener">就活アプリを開く</a></p>

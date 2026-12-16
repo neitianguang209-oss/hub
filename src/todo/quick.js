@@ -7,6 +7,10 @@ import { addDays, daysBetween } from '../core.js';
 
 export const ADD_LISTS = ['To Doリスト', '掃除', '作りたい・直したい', '食材', '日用品', '本', '欲しいもの'];
 export const LIST_SHORT = { 'To Doリスト': 'To Do', '作りたい・直したい': '作る・直す' };
+// 自分で足したリスト(全端末共通の設定 custom_lists)
+let custom = [];
+export const setCustomLists = (a) => { custom = a; };
+export const addLists = () => [...ADD_LISTS, ...custom];
 
 const WDS = '日月火水木金土';
 const wd = (s) => new Date(s + 'T00:00:00Z').getUTCDay();
@@ -80,7 +84,7 @@ function takeList(s) {
   const m = s.match(/^[#＃]?(\S+?)[:：]\s*|^[#＃](\S+)\s+/);
   if (!m) return { list: '', rest: s };
   const word = m[1] || m[2];
-  const hit = LIST_PREFIX.find(([re]) => re.test(word));
+  const hit = custom.includes(word) ? [null, word] : LIST_PREFIX.find(([re]) => re.test(word));
   return hit ? { list: hit[1], rest: s.slice(m[0].length).trim() } : { list: '', rest: s };
 }
 
@@ -102,7 +106,7 @@ export function guessShop(title) {
 export function learnedList(title, tasks) {
   const k = norm(title);
   if (!k) return '';
-  const hit = tasks.filter((x) => norm(x.title) === k && ADD_LISTS.includes(x.list))
+  const hit = tasks.filter((x) => norm(x.title) === k && addLists().includes(x.list))
     .sort((a, b) => String(b.completed_jst || '9').localeCompare(String(a.completed_jst || '9')))[0];
   return hit ? hit.list : '';
 }
