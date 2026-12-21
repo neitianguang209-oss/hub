@@ -601,3 +601,16 @@ textarea { resize: vertical; line-height: 1.6; font-family: inherit; }
 a.howbtn, a.btn { text-decoration: none; }
 .track-link { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 12px; }
 .track-link a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tc-ink); }
+
+/* v18 朝のこと */
+.morning { margin: 8px 0 12px; }
+.morning h3 small { margin-left: 8px; }
+.mworkout { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.mworkout .check { flex: none; width: 54px; min-height: 54px; display: grid; place-items: center; }
+.mworkout .check i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--c-health); font-style: normal; font-weight: 800; font-size: 15px; color: transparent; }
+.mworkout.done .check i { background: var(--c-health); color: #fff; }
+.mworkout .ttl { font-weight: 700; }
+.wlist { margin: 4px 0 4px; padding-left: 18px; font-size: 14px; }
+.mrow .todo-body { padding: 10px 0; }
+.mrow .todo-body .fine { display: block; }
+.mwait { margin: 4px 0 0; }

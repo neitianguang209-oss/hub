@@ -120,7 +120,7 @@ function useBadge() {
   const [s, setS] = useState(todoStore.getState);
   useEffect(() => todoStore.subscribe(setS), []);
   const t = today();
-  const late = s.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t).length
+  const late = s.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t && x.list !== '朝').length
     + s.jobs.filter((j) => j.due === t).length;
   useEffect(() => {
     if (navigator.setAppBadge) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge?.())?.catch?.(() => {});
