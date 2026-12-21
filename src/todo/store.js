@@ -4,11 +4,11 @@ import { rpc, lsSet, lsJson, uuid, today } from '../core.js';
 import * as outbox from '../outbox.js';
 
 const CACHE = 'hub:todo';
-let state = { tasks: [], jobs: [], syncedAt: null, loading: false, error: '', ...lsJson(CACHE, {}) };
+let state = { tasks: [], jobs: [], events: [], syncedAt: null, loading: false, error: '', ...lsJson(CACHE, {}) };
 const subs = new Set();
 const set = (patch) => {
   state = { ...state, ...patch };
-  if ('tasks' in patch || 'jobs' in patch) lsSet(CACHE, JSON.stringify({ tasks: state.tasks, jobs: state.jobs, syncedAt: state.syncedAt }));
+  if ('tasks' in patch || 'jobs' in patch) lsSet(CACHE, JSON.stringify({ tasks: state.tasks, jobs: state.jobs, events: state.events, syncedAt: state.syncedAt }));
   subs.forEach((f) => f(state));
 };
 export const getState = () => state;
@@ -65,7 +65,7 @@ export async function load(force = true) {
     const tasks = [...open.tasks, ...done.tasks];
     // サーバーが空なのに端末に控えがあるときは消さない
     if (!tasks.length && state.tasks.length) set({ loading: false, error: 'サーバーの一覧が空でした。端末の控えを表示しています。' });
-    else set({ tasks: overlay(tasks), jobs: jobs.items, syncedAt: new Date().toISOString(), loading: false, error: '' });
+    else set({ tasks: overlay(tasks), jobs: jobs.items, events: jobs.events || [], syncedAt: new Date().toISOString(), loading: false, error: '' });
   } catch (e) {
     set({ loading: false, error: outbox.isNetErr(e) ? (navigator.onLine === false ? 'オフラインです。押したことは端末にためて、つながったら送ります。' : 'つながりませんでした。押したことは端末にためておきます。') : e.message });
   }
@@ -112,6 +112,17 @@ export async function jobDone(id, undo = false) {
     writes += 1;
     set({ jobs: d.items, error: '' });
   } catch (e) { set({ jobs: keep }); throw e; }
+}
+// 過ぎた締切の片づけ(v20): 見送った / 締切日を決め直す
+export async function jobClose(id, skip) {
+  const d = await rpc('todo_api', 'shukatsu_done', skip ? { id, closed: '見送り' } : { id });
+  writes += 1;
+  set({ jobs: d.items, error: '' });
+}
+export async function jobDue(id, due) {
+  const d = await rpc('todo_api', 'shukatsu_done', { id, due });
+  writes += 1;
+  set({ jobs: d.items, error: '' });
 }
 export async function jobAdd(fields) {
   const d = await rpc('todo_api', 'shukatsu_add', fields);

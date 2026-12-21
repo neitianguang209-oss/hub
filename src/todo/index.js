@@ -2,16 +2,16 @@
 // どの画面でも右下の「＋」から1行で足せる(期限・くり返し・リストは文字から読み取る)。押したらすぐ画面に出て、電波がなくても端末にためる
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Ring, html, today, daysBetween, dateShort, dateJa, addDays, lsGet, lsSet, Sheet, useToast, dueClass, dueLabel, DUE_GROUPS, DUE_COLOR, copyText, Fold, Group, LinkList,
+  html, today, daysBetween, dateShort, addDays, lsGet, lsSet, Sheet, useToast, dueClass, dueLabel, DUE_GROUPS, DUE_COLOR, copyText, Group, LinkList,
 } from '../core.js';
 import { usePrefs, setPref } from '../prefs.js';
-import { MOODS } from '../health/index.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 import * as outbox from '../outbox.js';
 import * as health from '../health/store.js';
-import { Jobs, JobRow, JobSheet } from './jobs.js';
-import { Morning, MorningReview, isMorning, isMorningClean, buildModel, isRest, morningDay } from './morning.js';
+import { Jobs, JobSheet } from './jobs.js';
+import { morningDay } from './morning.js';
+import { Today, todayCount } from './today.js';
 import { LIST_SHORT, addLists, setCustomLists, parseText, parseLine, dueChoices } from './quick.js';
 import { nextAfter, everyJa, laterJa, lastDoneMap, dirt, dirtLevel, DIRT_JA, areaOf, AREA_ORDER } from './clean.js';
 
@@ -59,10 +59,9 @@ const isShop = (l) => SHOP.includes(l);
 // 買い物と「朝」(朝のことの枠で出す分)は、今日やること・期限切れ・数には入れない
 const offToday = (l) => isShop(l) || l === '朝';
 // URL の #/list/〇〇 の名前と、リスト
-const LIST_SLUG = { 'To Doリスト': 'todo', 就活: 'job', '作りたい・直したい': 'make' };
+const LIST_SLUG = { 'To Doリスト': 'todo', '作りたい・直したい': 'make' };
 const listViews = () => Object.keys(LIST_SLUG);
-const MOOD_JA = Object.fromEntries(MOODS);
-const TITLE = { today: 'きょう', list: 'リスト', shop: '買い物', clean: '掃除' };
+const TITLE = { today: 'きょう', list: 'To Do', job: '就活', shop: '買い物', clean: '掃除' };
 
 const useStores = () => {
   const [s, setS] = useState(store.getState);
@@ -88,37 +87,27 @@ function DueTag({ due, t, prefix = '' }) {
   return html`<span class=${'tag c due ' + dueClass(due, t)}>${prefix}${dueLabel(due, t)}</span>`;
 }
 
-// 右端の「消す」。完了(買った)とは別で、やらない・買わないものを一覧から外す
-function DelButton({ x, onRemove }) {
-  return html`<button class="delbtn" onClick=${() => onRemove(x)} aria-label=${`「${x.title}」を消す`}><${Icon} name="x" size=${18} />消す</button>`;
-}
-
-// 1行。丸で完了・題で詳しく・右に「明日へ」(期限切れ・今日のもの)か「コピー」(作る・直す)、いちばん右に「消す」
-function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, showList, toast }) {
+// 1行。丸で完了・題で詳しく。右は「明日へ」(期限切れ・今日)・「今日」(いつかやる)・「コピー」(作る・直す)。消すのは開いた中(買い物だけ行に)
+const shortDue = (due, t) => { const n = daysBetween(t, due); return n < 0 ? `${-n}日過ぎ` : n === 0 ? '今日' : n === 1 ? '明日' : dateShort(due).replace(/（.）/, ''); };
+function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, showList, toast }) {
   const done = x.status === '完了';
   const lc = LIST_COLOR[x.list];
   const copy = async () => { toast({ text: (await copyText(copyBody(x))) ? 'コピーしました。Claude に貼れます' : 'コピーできませんでした' }); };
   const canSnooze = onSnooze && !done && x.due && x.due <= t;
-  return html`<div class=${'todo' + (done ? ' done' : '') + (x.unsent ? ' unsent' : '')} style=${{ '--lc': lc }}>
+  return html`<div class=${'todo one' + (done ? ' done' : '') + (x.unsent ? ' unsent' : '')} style=${{ '--lc': lc }}>
     <button class="check" onClick=${() => onToggle(x)} aria-label=${done ? `「${x.title}」を未完了に戻す` : `「${x.title}」を${isShop(x.list) ? '買った' : '完了'}にする`}><i>✓</i></button>
     <button class="todo-body" onClick=${() => onOpen(x.id)}>
       <span class="ttl">${x.title}</span>
-      <span class="tags">
-        ${showList && html`<span class="tag c" style=${{ '--c': lc }}>${SHORT[x.list] || x.list}</span>`}
-        ${x.list === '掃除' && !done ? html`<${DueTag} due=${x.due} t=${t} prefix="次回 " />` : !done && html`<${DueTag} due=${x.due} t=${t} />`}
-        ${x.repeat_every && html`<span class="tag">${repeatLabel(x)}</span>`}
-        ${x.list !== '掃除' && !isShop(x.list) && x.assignee && x.assignee !== '本人' && html`<span class="tag">${WHO_JA[x.assignee]}</span>`}
-        ${!done && x.status !== '未着手' && html`<span class="tag tc">${x.status}</span>`}
-        ${x.notes && !done && html`<span class="tag">メモ</span>`}
-        ${x.unsent && html`<span class="tag c" style=${{ '--c': 'var(--d-tmr)' }}>未送信</span>`}
-        ${done && x.completed_jst && html`<span class="fine">${x.completed_jst.slice(5, 10).replace('-', '/')} ${WHO_JA[x.completed_by] || ''}が完了</span>`}
-      </span>
+      ${showList && html`<span class="tag c" style=${{ '--c': lc }}>${SHORT[x.list] || x.list}</span>`}
+      ${!done && x.status !== '未着手' && html`<span class="tag tc">${x.status}</span>`}
+      ${x.unsent && html`<span class="tag c" style=${{ '--c': 'var(--d-tmr)' }}>未送信</span>`}
+      ${!done && x.due && html`<span class=${'tag c due ' + dueClass(x.due, t)}>${shortDue(x.due, t)}</span>`}
+      ${done && x.completed_jst && html`<span class="fine">${x.completed_jst.slice(5, 10).replace('-', '/')}</span>`}
     </button>
-    <div class="side">
-      ${canSnooze ? html`<button class="copybtn snooze" onClick=${() => onSnooze(x)} aria-label=${`「${x.title}」を明日に回す`}><${Icon} name="right" size=${20} />明日へ</button>`
-        : x.list === '作りたい・直したい' && html`<button class="copybtn" onClick=${copy} aria-label=${`「${x.title}」をコピー`}><${Icon} name="copy" size=${20} />コピー</button>`}
-      ${!done && onRemove && html`<${DelButton} x=${x} onRemove=${onRemove} />`}
-    </div>
+    ${canSnooze && html`<button class="rowact snooze" onClick=${() => onSnooze(x)} aria-label=${`「${x.title}」を明日に回す`}>明日へ</button>`}
+    ${!canSnooze && onPull && !done && !x.due && !isShop(x.list) && x.list !== '掃除' && html`<button class="rowact" onClick=${() => onPull(x)} aria-label=${`「${x.title}」を今日やるにする`}>今日</button>`}
+    ${!done && x.list === '作りたい・直したい' && html`<button class="rowact" onClick=${copy} aria-label=${`「${x.title}」をコピー`}>コピー</button>`}
+    ${!done && onRemove && isShop(x.list) && html`<button class="rowact del" onClick=${() => onRemove(x)} aria-label=${`「${x.title}」を消す`}><${Icon} name="x" size=${18} /></button>`}
   </div>`;
 }
 
@@ -199,7 +188,7 @@ function Grouped({ items, t, rowProps, emptyText, scope }) {
   items.forEach((x) => by.get(dueClass(x.due, t)).push(x));
   const groups = DUE_GROUPS.filter(([k]) => by.get(k).length);
   if (!groups.length) return html`<p class="empty">${emptyText}</p>`;
-  return groups.map(([k, l]) => html`<${Group} key=${`${scope}:${k}`} id=${`due:${scope}:${k}`} label=${l} count=${by.get(k).length} color=${DUE_COLOR[k]}>
+  return groups.map(([k, l]) => html`<${Group} key=${`${scope}:${k}`} id=${`due20:${scope}:${k}`} label=${k ? l : 'いつかやる(期限なし)'} count=${by.get(k).length} color=${DUE_COLOR[k]} open=${!!k}>
     <div class="list">${by.get(k).map((x) => html`<${Row} key=${x.id} x=${x} t=${t} ...${rowProps} />`)}</div><//>`);
 }
 
@@ -228,7 +217,7 @@ async function addMany(items, toast, who) {
 }
 
 // 一覧の上の「足す」。日付やくり返しは文字から読む(「明日 レポート」「毎週 トイレ掃除」)。改行入りを貼るとまとめて足す画面へ
-function Adder({ list, t, who, toast, lists, tasks, onMany }) {
+function Adder({ list, t, who, toast, lists, tasks, onMany, noChips }) {
   const [text, setText] = useState('');
   const [due, setDue] = useState(null); // null = 文字から読む
   const [target, setTarget0] = useState(lists ? lists[0] : list);
@@ -254,7 +243,7 @@ function Adder({ list, t, who, toast, lists, tasks, onMany }) {
   return html`<form class="adder" onSubmit=${submit}>
     <input type="text" value=${text} onChange=${(e) => setText(e.target.value)} onPaste=${onPaste} placeholder=${lists ? '買うものを足す(例：卵)' : list === '掃除' ? '例：毎週 トイレ掃除' : '例：明日 レポート提出'} aria-label="新しい項目" enterkeyhint="done" />
     <button class="btn primary" disabled=${adding || !p}>追加</button>
-    ${lists && lists.length > 1 && html`<div class="adder-opt chips">${lists.map((l) => html`<button type="button" key=${l} class=${'chip' + (target === l ? ' on' : '')} onClick=${() => setTarget(l)}>${l}</button>`)}</div>`}
+    ${!noChips && lists && lists.length > 1 && html`<div class="adder-opt chips">${lists.map((l) => html`<button type="button" key=${l} class=${'chip' + (target === l ? ' on' : '')} onClick=${() => setTarget(l)}>${l}</button>`)}</div>`}
     ${p && html`<div class="adder-opt col">
       ${p.list !== L && html`<span class="fine">→ ${SHORT[p.list] || p.list}に入れます(${p.why})</span>`}
       ${!isShop(p.list) && html`<${DuePicker} value=${finalDue} onChange=${setDue} t=${t} label=${p.list === '掃除' ? '次回' : '期限'} />`}
@@ -305,116 +294,11 @@ function Done({ items, rowProps, label = '完了' }) {
     ${items.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 30)}>もっと見る</button>`}</details>`;
 }
 
-/* ---- きょう: 今日やることを、その場で終わらせられるように ---- */
-function Today({ s, h, t, rowProps, go, toast, onJob }) {
-  const open = s.tasks.filter(isOpen);
-  const prefs = usePrefs();
-  const mo = buildModel(s, h, prefs, t);
-  const inAm = (x) => isMorningClean(x, t); // 期限の来た掃除・洗濯は「朝のこと」側で出す
-  const now = open.filter((x) => x.due && x.due <= t && !offToday(x.list) && !inAm(x)).sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title, 'ja'));
-  const jobsNow = s.jobs.filter((j) => j.due === t);
-  const soon = open.filter((x) => x.list !== '掃除' && !offToday(x.list) && x.due && x.due > t && daysBetween(t, x.due) <= 6);
-  const jobsSoon = s.jobs.filter((j) => j.due && j.due > t && daysBetween(t, j.due) <= 6);
-  const late = open.filter((x) => x.due && x.due < t && !offToday(x.list) && !inAm(x));
-  const clean = open.filter((x) => x.list === '掃除' && x.due && x.due > t).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
-  const wk = health.thisWeek(h.days, t);
-  const shop = open.filter((x) => x.list === '食材' || x.list === '日用品').length;
-  const nodue = open.filter((x) => x.list === 'To Doリスト' && !x.due).length;
-  // 今日終わらせた数と、何日つづけて何か終わらせたか(Things・TickTick の「今日の達成」)
-  const doneDays = new Set(s.tasks.filter((x) => x.status === '完了' && x.completed_by === '本人' && x.completed_jst).map((x) => x.completed_jst.slice(0, 10)));
-  const doneToday = s.tasks.filter((x) => x.status === '完了' && x.completed_jst?.startsWith(t) && !offToday(x.list) && x.list !== '掃除').length;
-  const restDays = prefs.morning || {};
-  const otherLeft = now.length + jobsNow.length;
-  const left = otherLeft + mo.left;
-  // つづけて何日: 休む日はとばして数える(休んでもゼロに戻らない)。朝を1つでもやった日も数える
-  Object.keys(restDays.log || {}).forEach((d) => { if (restDays.log[d].c > 0) doneDays.add(d); });
-  s.tasks.filter((x) => x.status === '完了' && x.list === '掃除' && x.completed_jst).forEach((x) => doneDays.add(x.completed_jst.slice(0, 10)));
-  h.days.filter((d) => d.workout_min > 0).forEach((d) => doneDays.add(d.day));
-  let streak = 0;
-  const okDay = (d) => doneDays.has(d) || isRest(restDays, d);
-  for (let d = doneDays.has(t) || isRest(restDays, t) ? t : addDays(t, -1); okDay(d); d = addDays(d, -1)) { if (!isRest(restDays, d) || doneDays.has(d)) streak += 1; }
-  const best = (() => { const ds = [...doneDays].sort(); let b = 0, c = 0, prev = ''; ds.forEach((d) => { c = prev && addDays(prev, 1) === d ? c + 1 : 1; b = Math.max(b, c); prev = d; }); return b; })();
-  const last = useMemo(() => lastDoneMap(s.tasks), [s.tasks]);
-  const snoozeAll = async () => {
-    if (!window.confirm(`期限切れ ${late.length}件を、ぜんぶ明日に回しますか?`)) return;
-    for (const x of late) { try { await store.change(x.id, { due: addDays(t, 1) }); } catch (err) { toast({ text: err.message }); return; } }
-    toast({ text: `${late.length}件を明日に回しました` });
-  };
-  return html`<div>
-    <section class="hero">
-      <div class="grow"><p class="hello">${dateJa(t)}</p>
-        <p class="cheer">${left === 0 ? (doneToday + mo.done ? '今日の分はぜんぶ終わり。おつかれさま' : '今日までのものはありません') : `今日の分は あと${left}件`}</p>
-        <p class="fine">${mo.rest ? '今日は休む日(朝の分は数えません) ・ ' : `朝 あと${mo.left}件 ＋ ほか あと${otherLeft}件 ・ `}${streak > 1 ? `${streak}日つづけています` : 'また今日から1日目でだいじょうぶ'}${best > 1 ? `(最長${best}日)` : ''}</p></div>
-      <${Ring} n=${doneToday + mo.done} d=${doneToday + mo.done + left} label="今日の達成" size=${72} />
-    </section>
-    <${Morning} s=${s} h=${h} t=${t} toast=${toast} model=${mo} />
-    <div class="stat-row">
-      <button class="stat" style=${{ '--c': 'var(--d-late)' }} onClick=${() => go('due:late')} aria-label=${`期限切れ ${late.length}件を見る`}><b class="num">${late.length}</b><span>期限切れ ›</span></button>
-      <button class="stat" style=${{ '--c': 'var(--d-today)' }} onClick=${() => go('due:today')} aria-label=${`今日まで ${now.length - late.length + jobsNow.length}件を見る`}><b class="num">${open.filter((x) => x.due === t && !offToday(x.list) && !inAm(x)).length + jobsNow.length}</b><span>今日まで ›</span></button>
-      <button class="stat" style=${{ '--c': 'var(--l-food)' }} onClick=${() => go('買い物')}><b class="num">${shop}</b><span>買うもの ›</span></button>
-    </div>
-
-    <h2 class="sec-title" style=${{ '--tc': 'var(--d-today)' }}><span class="dot"></span>今日やること<small class="fine">${now.length + jobsNow.length}件</small>
-      ${late.length > 1 && html`<button class="more-link" onClick=${snoozeAll}>期限切れを全部明日へ</button>`}</h2>
-    ${now.length + jobsNow.length === 0 ? html`<p class="empty">今日までのものはありません。${nodue ? `期限なしのTo Doが${nodue}件あります。` : ''}</p>`
-      : html`<div>
-        ${jobsNow.length > 0 && html`<${Group} id="today:就活" label="就活" count=${jobsNow.length} color="var(--l-job)"><div class="list">${jobsNow.map((j) => html`<${JobRow} key=${j.id} j=${j} t=${t} toast=${toast} onOpen=${onJob} />`)}</div><//>`}
-        ${[...new Set(now.map((x) => x.list))].map((l) => { const xs = now.filter((x) => x.list === l); return html`<${Group} key=${l} id=${'today:' + l} label=${SHORT[l] || l} count=${xs.length} color=${LIST_COLOR[l]}>
-          <div class="list">${xs.map((x) => html`<${Row} key=${x.id} x=${x} ...${rowProps} />`)}</div><//>`; })}
-      </div>`}
-
-    <${MorningReview} s=${s} h=${h} t=${t} />
-    <${Fold} id="today-soon" title="これから1週間" count=${soon.length + jobsSoon.length}>
-      ${soon.length + jobsSoon.length === 0 && html`<p class="empty">1週間以内の期限はありません。</p>`}
-      ${jobsSoon.length > 0 && html`<${Group} id="soon:就活" label="就活の締切" count=${jobsSoon.length} color="var(--l-job)"><div class="list">${jobsSoon.map((j) => html`<${JobRow} key=${j.id} j=${j} t=${t} toast=${toast} onOpen=${onJob} />`)}</div><//>`}
-      ${soon.length > 0 && html`<${Grouped} scope="soon" items=${soon} t=${t} rowProps=${{ ...rowProps, showList: true }} emptyText="" />`}
-    <//>
-
-    <${Fold} id="today-clean" open=${false} tc="var(--l-clean)" title="掃除の次回" count=${clean.length} right=${html`<button class="more-link" onClick=${() => go('掃除')}>ぜんぶ ›</button>`}>
-      ${clean.map((x) => html`<button class="mini" key=${x.id} onClick=${() => rowProps.onOpen(x.id)}>
-        <span class="grow"><span class="ttl">${x.title}</span><span class="fine">${x.repeat_every ? repeatLabel(x) : ''}</span><${Meter} r=${dirt(x, t, last.get(x.title))} /></span>
-        <span class="when" style=${{ '--c': DUE_COLOR[dueClass(x.due, t)] }}>${dueLabel(x.due, t)}</span></button>`)}
-      ${!clean.length && html`<p class="muted">この先の掃除の予定はありません。</p>`}<//>
-
-    ${ONCE.map((l) => { const n = open.filter((x) => x.list === l).length; return n > 0 && html`<button key=${l} class="mini card" style=${{ margin: '12px 0', padding: '10px 16px' }} onClick=${() => { lsSet('hub:todo:shop', l); go('買い物'); }}>
-      <span class="dot" style=${{ background: LIST_COLOR[l] }}></span><span class="grow"><span class="ttl">${l}</span></span><span class="when">${n}件 ›</span></button>`; })}
-
-    <a class="mini card" href="#/health" style=${{ margin: '12px 0', padding: '12px 16px' }}>
-      <span class="dot" style=${{ background: 'var(--c-health)' }}></span><span class="grow"><span class="ttl">健康(今週の平均)</span>
-        <span class="fine">${wk.steps == null ? '歩数 —' : `${Math.round(wk.steps).toLocaleString()}歩`} ・ 睡眠 ${health.fmtSleep(wk.sleep == null ? null : Math.round(wk.sleep))} ・ 気分 ${wk.mood == null ? '—' : MOOD_JA[Math.round(wk.mood)]}</span></span><span class="when">›</span></a>
-  </div>`;
-}
-
-/* ---- 「期限切れ」「今日まで」を押したときの一覧(リストごと) ---- */
-function DueList({ s, t, which, rowProps, go, toast, onJob }) {
-  const hit = (d) => d && (which === 'late' ? d < t : d === t);
-  const open = s.tasks.filter((x) => isOpen(x) && hit(x.due) && !isMorning(x) && !isMorningClean(x, t));
-  const jobs = which === 'today' ? s.jobs.filter((j) => j.due === t) : [];
-  const lists = [...new Set(open.map((x) => x.list))];
-  const snoozeAll = async () => {
-    if (!window.confirm(`${open.length}件を、ぜんぶ明日に回しますか?`)) return;
-    for (const x of open) { try { await store.change(x.id, { due: addDays(t, 1) }); } catch (e) { toast({ text: e.message }); return; } }
-    toast({ text: `${open.length}件を明日に回しました` });
-  };
-  return html`<div>
-    <button class="back" onClick=${() => go('today')}>‹ きょうに戻る</button>
-    <h2 class="sec-title" style=${{ '--tc': which === 'late' ? 'var(--d-late)' : 'var(--d-today)' }}><span class="dot"></span>${which === 'late' ? '期限切れ' : '今日まで'}<small class="fine">${open.length + jobs.length}件</small>
-      ${open.length > 1 && html`<button class="more-link" onClick=${snoozeAll}>全部明日へ</button>`}</h2>
-    ${jobs.length > 0 && html`<${Group} id=${which + ':就活'} label="就活" count=${jobs.length} color="var(--l-job)" right=${html`<button class="more-link" onClick=${() => go('就活')}>就活のリスト ›</button>`}>
-      <div class="list">${jobs.map((j) => html`<${JobRow} key=${j.id} j=${j} t=${t} toast=${toast} onOpen=${onJob} />`)}</div><//>`}
-    ${lists.map((l) => html`<${Group} key=${l} id=${which + ':' + l} label=${SHORT[l] || l} count=${open.filter((x) => x.list === l).length} color=${LIST_COLOR[l]} right=${html`<button class="more-link" onClick=${() => go(isShop(l) ? '買い物' : l)}>リストへ ›</button>`}>
-      <div class="list">${open.filter((x) => x.list === l).map((x) => html`<${Row} key=${x.id} x=${x} ...${rowProps} />`)}</div><//>`)}
-    ${!open.length && !jobs.length && html`<p class="empty">${which === 'late' ? '期限切れはありません。' : '今日までのものはありません。'}</p>`}
-  </div>`;
-}
-
-/* ---- タブ(リスト)の追加・しまう・並び、下のボタン、通知(全端末共通) ---- */
-export const BOTTOM_OPT = [['shop', '買い物'], ['clean', '掃除']];
+/* ---- タブ(リスト)の追加・しまう・並び、通知(全端末共通)。下のボタンは設定で ---- */
 function ListSettings({ prefs, tasks, onClose, toast }) {
   const all = orderOf(prefs);
   const order = all.filter((k) => listViews().includes(k));
   const hidden = prefs.hidden_lists || [];
-  const hiddenTabs = prefs.hidden_tabs || [];
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const save = async (key, value) => { try { await setPref(key, value); return true; } catch (e) { toast({ text: e.message }); return false; } };
@@ -449,7 +333,6 @@ function ListSettings({ prefs, tasks, onClose, toast }) {
     setBusy(false);
   };
   const flip = (l) => save('notify_lists', { ...(prefs.notify_lists || {}), [l]: !notifyOn(prefs, l) });
-  const flipTab = (id) => save('hidden_tabs', hiddenTabs.includes(id) ? hiddenTabs.filter((x) => x !== id) : [...hiddenTabs, id]);
   return html`<${Sheet} title="タブの編集" onClose=${onClose}>
     <h3>リストのタブ</h3>
     <p class="fine">しまっても中身は消えません。変えたことは全部の端末に反映されます。</p>
@@ -462,9 +345,6 @@ function ListSettings({ prefs, tasks, onClose, toast }) {
     <form class="adder" onSubmit=${addList}>
       <input type="text" value=${name} maxlength="12" onChange=${(e) => setName(e.target.value)} placeholder="新しいタブの名前(例：旅行)" aria-label="新しいタブの名前" enterkeyhint="done" />
       <button class="btn primary" disabled=${busy || !name.trim()}>足す</button></form>
-    <h3>下のボタン</h3>
-    <p class="fine">押すと出す・しまう(きょう・リスト・設定はいつも出ます)。</p>
-    <div class="chips wrap">${BOTTOM_OPT.map(([id, l]) => html`<button key=${id} class=${'chip' + (!hiddenTabs.includes(id) ? ' on' : '')} aria-pressed=${!hiddenTabs.includes(id)} onClick=${() => flipTab(id)}>${l}</button>`)}</div>
     <h3>朝の通知に入れるリスト</h3>
     <p class="fine">通知そのもののオン・オフは設定タブで。</p>
     <div class="chips wrap">${[...NOTIFY_LISTS, ...customs.map((n) => [n, n])].map(([l, n]) => html`<button key=${l} class=${'chip' + (notifyOn(prefs, l) ? ' on' : '')} aria-pressed=${notifyOn(prefs, l)} onClick=${() => flip(l)}>${n}</button>`)}</div>
@@ -491,13 +371,13 @@ function Shopping({ s, t, rowProps, toast, onMany }) {
   };
   return html`<div>
     <div class="seg shop" role="group" aria-label="買い物の種類">${[['', 'すべて'], ...SHOP.map((l) => [l, l])].map(([k, l]) => { const n = s.tasks.filter((x) => isOpen(x) && (k ? x.list === k : SHOP.includes(x.list))).length; return html`<button key=${k} class=${which === k ? 'on' : ''} aria-pressed=${which === k} onClick=${() => setWhich(k)}>${l}${n > 0 && html`<small class="num"> ${n}</small>`}</button>`; })}</div>
-    <${Adder} list=${lists[0]} lists=${lists} t=${t} toast=${toast} tasks=${s.tasks} onMany=${onMany} />
+    <${Adder} list=${lists[0]} lists=${lists} t=${t} toast=${toast} tasks=${s.tasks} onMany=${onMany} noChips=${true} />
     ${again.length > 0 && html`<div class="again"><span class="lbl">前に買ったもの(押すと足す)</span><div class="chips wrap">${again.map((x) => html`<button key=${x.id} class="chip" style=${{ '--tc': LIST_COLOR[x.list] }} onClick=${() => reAdd(x)}>＋${x.title}</button>`)}</div></div>`}
     ${which === '' ? SHOP.map((l) => { const xs = open.filter((x) => x.list === l); return xs.length ? html`<${Group} key=${l} id=${'shop:' + l} label=${l} count=${xs.length} color=${LIST_COLOR[l]}>
         <div class="list">${xs.map((x) => html`<${Row} key=${x.id} x=${x} t=${t} ...${rowProps} />`)}</div><//>` : null; })
       : html`<div class="list">${open.map((x) => html`<${Row} key=${x.id} x=${x} t=${t} ...${rowProps} />`)}</div>`}
     ${!open.length && html`<p class="empty">${s.loading && !s.tasks.length ? '読み込み中…' : '買うものはありません。'}</p>`}
-    <p class="fine">丸を押すと「買った」、右の「消す」は買わないことにしたとき。題を押すとメモや期限を直したり、別のリストへ移したりできます。</p>
+    <p class="fine">丸を押すと「買った」、×は買わないことにしたとき。題を押すと直せます。</p>
     <${Done} items=${done} rowProps=${{ ...rowProps, t }} label="買った" />
   </div>`;
 }
@@ -507,7 +387,7 @@ function Meter({ r, wide }) {
   const lv = dirtLevel(r);
   return html`<span class=${'meter lv-' + lv + (wide ? ' wide' : '')} role="img" aria-label=${DIRT_JA[lv]}><i style=${{ width: Math.min(100, Math.max(4, r * 100)) + '%' }}></i></span>`;
 }
-function CleanRow({ c, t, onToggle, onOpen, onRemove }) {
+function CleanRow({ c, t, onToggle, onOpen }) {
   const { x, r, last } = c;
   const lv = dirtLevel(r);
   return html`<div class=${'todo clean' + (x.unsent ? ' unsent' : '')} style=${{ '--lc': 'var(--l-clean)' }}>
@@ -522,7 +402,7 @@ function CleanRow({ c, t, onToggle, onOpen, onRemove }) {
         ${x.unsent && html`<span class="tag c" style=${{ '--c': 'var(--d-tmr)' }}>未送信</span>`}
       </span>
     </button>
-    <div class="side"><span class=${'dirt lv-' + lv}>${DIRT_JA[lv]}</span><${DelButton} x=${x} onRemove=${onRemove} /></div>
+    <div class="side"><span class=${'dirt lv-' + lv}>${DIRT_JA[lv]}</span></div>
   </div>`;
 }
 function Cleaning({ s, t, rowProps, toast, onMany }) {
@@ -538,23 +418,16 @@ function Cleaning({ s, t, rowProps, toast, onMany }) {
   const week = rows.filter((c) => c.x.due && c.x.due > t && daysBetween(t, c.x.due) <= 6);
   const thisMonth = done.filter((x) => (x.completed_jst || '').slice(0, 7) === t.slice(0, 7)).length;
   const noRep = rows.filter((c) => !c.x.repeat_every).length;
-  const rowsOf = (cs) => html`<div class="list">${cs.map((c) => html`<${CleanRow} key=${c.x.id} c=${c} t=${t} onToggle=${rowProps.onToggle} onOpen=${rowProps.onOpen} onRemove=${rowProps.onRemove} />`)}</div>`;
+  const rowsOf = (cs) => html`<div class="list">${cs.map((c) => html`<${CleanRow} key=${c.x.id} c=${c} t=${t} onToggle=${rowProps.onToggle} onOpen=${rowProps.onOpen} />`)}</div>`;
   const groups = mode === 'area'
     ? AREA_ORDER.map((a) => [a, rows.filter((c) => areaOf(c.x.title) === a)]).filter(([, cs]) => cs.length)
     : [['やりどき', due, 'var(--d-late)'], ['今週', week, 'var(--d-tmr)'], ['それ以降', rows.filter((c) => !due.includes(c) && !week.includes(c)), 'var(--d-later)']].filter(([, cs]) => cs.length);
   return html`<div>
-    <section class="card cleanhero">
-      <div class="grow"><span class="lbl">家のきれい度</span><b class="num big">${score}<small>%</small></b>
-        <${Meter} r=${1 - score / 100} wide=${true} /></div>
-      <div class="cleanstats">
-        <div><b class="num">${due.length}</b><span>やりどき</span></div>
-        <div><b class="num">${week.length}</b><span>今週</span></div>
-        <div><b class="num">${thisMonth}</b><span>今月やった</span></div>
-      </div>
+    <section class="card cleanmini">
+      <span>きれい度 <b class="num">${score}%</b></span><${Meter} r=${1 - score / 100} wide=${true} />
+      <span class="fine">やりどき${due.length}・今週${week.length}・今月${thisMonth}</span>
     </section>
-    <p class="fine">丸を押すと「今日やった」。次回は <b>やった日から</b> 周期を数えて自動で決まります(例：3か月ごと → 今日やれば3か月後)。きのうやった分は、題を押して「きのう」を選べます。</p>
     ${noRep > 0 && html`<p class="notice">周期が決まっていない掃除が${noRep}件あります。題を押して「くり返し」を選ぶと、次回が自動で決まります。</p>`}
-    <${Adder} list="掃除" t=${t} toast=${toast} tasks=${s.tasks} onMany=${onMany} />
     <div class="seg" role="group" aria-label="並べ方">${[['due', '次回が近い順'], ['area', '場所ごと']].map(([k, l]) => html`<button key=${k} class=${mode === k ? 'on' : ''} aria-pressed=${mode === k} onClick=${() => setMode(k)}>${l}</button>`)}</div>
     ${groups.map(([g, cs, c]) => {
       const avg = cs.reduce((a, x) => a + Math.min(1, x.r), 0) / cs.length;
@@ -586,7 +459,8 @@ function Search({ s, t, rowProps, onClose }) {
 export function TodoTab({ section = 'today', page = '' }) {
   const [s, h] = useStores();
   const q = useOutbox();
-  const t = today();
+  const real = today();
+  const t = morningDay(real); // 夜中3時までは前の日
   const prefs = usePrefs();
   syncLists(prefs);
   const hidden = prefs.hidden_lists || [];
@@ -594,12 +468,12 @@ export function TodoTab({ section = 'today', page = '' }) {
   const pick = (ok) => listViews().find(ok);
   const [setOpen, setSetOpen] = useState(false);
   // 画面は URL で決まる
-  const view = section === 'shop' ? '買い物' : section === 'clean' ? '掃除'
+  const view = section === 'shop' ? '買い物' : section === 'clean' ? '掃除' : section === 'job' ? '就活'
     : section === 'list' ? (pick((k) => LIST_SLUG[k] === page) || shown.find((k) => k === lsGet('hub:todo:list')) || shown[0] || 'To Doリスト')
-    : page.startsWith('due:') ? page : 'today';
+    : 'today';
   const setView = (v) => {
     if (v === '欲しいもの') { lsSet('hub:todo:shop', v); v = '買い物'; }
-    location.hash = v === 'today' ? '#/today' : v.startsWith('due:') ? `#/today/${v}` : v === '買い物' ? '#/shop' : v === '掃除' ? '#/clean' : `#/list/${LIST_SLUG[v]}`;
+    location.hash = v === 'today' ? '#/today' : v === '買い物' ? '#/shop' : v === '掃除' ? '#/clean' : v === '就活' ? '#/job' : `#/list/${LIST_SLUG[v]}`;
   };
   // しまったリストも、直接開いたときはタブに出す
   const views = orderOf(prefs).filter((k) => shown.includes(k) || k === view).filter((k) => listViews().includes(k)).map((k) => [k, ...LISTS[k]]);
@@ -640,19 +514,17 @@ export function TodoTab({ section = 'today', page = '' }) {
       toast({ text: `消しました：${x.title}${r === null ? '（未送信）' : ''}`, undo: () => store.change(x.id, { status: before }).catch((err) => toast({ text: err.message })) });
     } catch (err) { toast({ text: err.message }); }
   };
-  const rowProps = { t, onOpen: setOpenId, onToggle: toggle, onSnooze: snooze, onRemove: remove, toast };
-  const open = s.tasks.filter(isOpen);
-  const count = (id) => {
-    if (id === 'today') return open.filter((x) => x.due && x.due <= t && !offToday(x.list)).length + s.jobs.filter((j) => j.due === t).length;
-    if (id === '就活') return s.jobs.filter((j) => !j.due || j.due >= t).length;
-    if (id === '買い物') return open.filter((x) => isShop(x.list)).length;
-    if (id === '掃除') return open.filter((x) => x.list === '掃除' && x.due && x.due <= t).length;
-    return open.filter((x) => x.list === id).length;
+  const pull = async (x) => {
+    try { await store.change(x.id, { due: t }); toast({ text: `今日やることに入れました：${x.title}`, undo: () => store.change(x.id, { due: '' }).catch((e) => toast({ text: e.message })) }); } catch (e) { toast({ text: e.message }); }
   };
-  const hot = (id) => (id === '就活' ? s.jobs.some((j) => j.due === t) : id === 'today' || id === '買い物' ? false : open.some((x) => (id === '掃除' ? x.list === '掃除' : x.list === id) && x.due && x.due <= t));
+  const rowProps = { t, onOpen: setOpenId, onToggle: toggle, onSnooze: snooze, onRemove: remove, onPull: pull, toast };
+  const open = s.tasks.filter(isOpen);
+  const count = (id) => open.filter((x) => x.list === id).length;
+  const hot = (id) => open.some((x) => x.list === id && x.due && x.due <= t);
+  const total = view === 'today' ? todayCount(s, h, prefs, t, real) : 0;
   const editing = openId && s.tasks.find((x) => x.id === openId);
   const job = jobId && s.jobs.find((j) => j.id === jobId);
-  const isList = !['today', '買い物', '就活', '掃除'].includes(view) && !view.startsWith('due:');
+  const isList = !['today', '買い物', '就活', '掃除'].includes(view);
   const filterWho = view === '掃除' ? '' : who;
   const mine = (x) => x.list === view && (!filterWho || x.assignee === filterWho) && x.status !== '取り消し';
   const items = s.tasks.filter((x) => mine(x) && x.status !== '完了').sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.title.localeCompare(b.title, 'ja'));
@@ -663,32 +535,30 @@ export function TodoTab({ section = 'today', page = '' }) {
   const unsent = q.filter((x) => x.kind.startsWith('todo')).length;
 
   return html`<div class="page">
-    <header class="top"><h1>${TITLE[section]}</h1>
+    <header class="top"><h1>${section === 'today' ? html`${dateShort(t).replace(/（(.)）/, '($1)')}<small>${total ? `あと${total}件` : 'ぜんぶ終わり'}</small>` : TITLE[section]}</h1>
       ${unsent > 0 && html`<button class="chip warnchip" onClick=${() => outbox.flush().then(() => store.load())}>未送信 ${unsent}件・送る</button>`}
       <button class="iconbtn" onClick=${() => setFinding(true)} aria-label="ToDoを探す"><${Icon} name="search" size=${19} /></button>
-      <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => { store.load(); health.load(); }} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
+      <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => { store.load(); health.load(); }} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button>
+      <a class="iconbtn" href="#/settings" aria-label="設定"><${Icon} name="gear" size=${20} /></a></header>
     ${s.error && html`<p class="notice">${s.error}${s.syncedAt && !/端末/.test(s.error) ? `（${dateShort(s.syncedAt.slice(0, 10))}の控えを表示中）` : ''}${s.error === '合言葉がちがいます' ? html` <a class="link" href="#/settings">設定で入れ直す</a>` : ''}</p>`}
     ${section === 'list' && html`<div class="subtabs" role="tablist">${views.map(([id, l, c]) => html`<button key=${id} role="tab" aria-selected=${view === id} class=${view === id ? 'on' : ''}
       style=${{ '--sc': c || LIST_COLOR[id] }} onClick=${() => setView(id)}>${l}${count(id) > 0 && html`<span class=${'n num' + (hot(id) && view !== id ? ' hot' : '')}>${count(id)}</span>`}</button>`)}
       <button class="sort" onClick=${() => setSetOpen(true)} aria-label="タブを足す・しまう・並べ替える">＋ 編集</button></div>`}
 
-    ${view === 'today' && html`<${Today} s=${s} h=${h} t=${t} rowProps=${rowProps} go=${setView} toast=${toast} onJob=${setJobId} />`}
-    ${view.startsWith('due:') && html`<${DueList} s=${s} t=${t} which=${view.slice(4)} rowProps=${{ ...rowProps, showList: false }} go=${setView} toast=${toast} onJob=${setJobId} />`}
+    ${view === 'today' && html`<${Today} s=${s} h=${h} t=${t} real=${real} Row=${Row} rowProps=${rowProps} go=${setView} toast=${toast} onJob=${setJobId} store=${store} />`}
     ${view === '買い物' && html`<${Shopping} s=${s} t=${t} rowProps=${rowProps} toast=${toast} onMany=${(x) => setQuick(x)} />`}
     ${view === '掃除' && html`<${Cleaning} s=${s} t=${t} rowProps=${rowProps} toast=${toast} onMany=${(x) => setQuick(x)} />`}
-    ${view === '就活' && html`<${Jobs} jobs=${s.jobs} t=${t} loading=${s.loading} toast=${toast} />`}
+    ${view === '就活' && html`<${Jobs} jobs=${s.jobs} events=${s.events} t=${real} loading=${s.loading} toast=${toast} />`}
     ${isList && html`
-      ${view !== '掃除' && html`<div class="chips" role="group" aria-label="担当">
+      ${(who || new Set(s.tasks.filter((x) => x.list === view && isOpen(x)).map((x) => x.assignee)).size > 1) && html`<div class="chips" role="group" aria-label="担当">
         <button class=${'chip' + (!who ? ' on' : '')} onClick=${() => setWho('')}>全員</button>
         ${WHO.map((w) => html`<button key=${w} class=${'chip' + (who === w ? ' on' : '')} onClick=${() => setWho(who === w ? '' : w)}>${WHO_JA[w]}</button>`)}
       </div>`}
-      <${Adder} list=${view} t=${t} who=${filterWho} toast=${toast} tasks=${s.tasks} onMany=${(x) => setQuick(x)} />
-      ${view === '作りたい・直したい' && html`<p class="fine">右の「コピー」で題とメモがコピーされます。Claude にそのまま貼れます。</p>`}
       <${Grouped} scope=${view} items=${items} t=${t} rowProps=${rowProps} emptyText=${s.loading && !s.tasks.length ? '読み込み中…' : '残っているものはありません。'} />
       <${Done} items=${done} rowProps=${rowProps} />`}
     ${view !== '就活' && html`<button class="fab" onClick=${() => setQuick('')} aria-label="すばやく足す"><${Icon} name="plus" size=${26} /></button>`}
     ${editing && html`<${Edit} key=${editing.id} x=${editing} t=${t} onClose=${() => setOpenId(null)} toast=${toast} onDone=${toggle} onRemove=${remove} />`}
-    ${job && html`<${JobSheet} key=${job.id} j=${job} t=${t} toast=${toast} onClose=${() => setJobId(null)} />`}
+    ${job && html`<${JobSheet} key=${job.id} j=${job} t=${real} toast=${toast} onClose=${() => setJobId(null)} />`}
     ${quick != null && html`<${QuickAdd} t=${t} def=${defList} tasks=${s.tasks} seed=${quick} toast=${toast} onClose=${() => setQuick(null)} />`}
     ${finding && html`<${Search} s=${s} t=${t} rowProps=${{ ...rowProps, onOpen: (id) => { setFinding(false); setOpenId(id); } }} onClose=${() => setFinding(false)} />`}
     ${setOpen && html`<${ListSettings} prefs=${prefs} tasks=${s.tasks} onClose=${() => setSetOpen(false)} toast=${toast} />`}

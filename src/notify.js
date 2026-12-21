@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { html, rpc, lsJson, lsSet } from './core.js';
 
 const VAPID = 'BEnjTiefjD90bvuBP3npAKUZzclRv8XmLKRIxTfAOt8KlcDi1UQIT1HZ3OQalLbbxGuxAHAn6HtZkm9H7cTFMI8';
-const PREFS = [['todo', 'ToDo(期限切れ・今日まで・就活の締切)'], ['entame', 'エンタメ(配信終了が3日以内)'], ['health', '健康(きのうの記録がまだ)']];
+const PREFS = [['todo', 'ToDo(期限切れ・今日まで・就活の締切)'], ['entame', 'みるもの(配信終了が3日以内)'], ['health', '健康(きのうの記録がまだ)']];
 const key = (s) => {
   const p = '='.repeat((4 - (s.length % 4)) % 4);
   const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
@@ -63,13 +63,13 @@ export function Notify() {
       : 'この端末・ブラウザは通知に対応していません。'}</p>`;
   }
   return html`<div>
-    <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ届きます。'}ToDo・エンタメ・健康は別々の通知で届きます。</p>
+    <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ届きます。'}ToDo・みるもの・健康は別々の通知で届きます。</p>
     <div class="chips wrap">${PREFS.map(([k, l]) => html`<button key=${k} class=${'chip' + (prefs[k] ? ' on' : '')} aria-pressed=${!!prefs[k]} onClick=${() => toggle(k)}>${l}</button>`)}</div>
     <div class="btnrow" style=${{ marginTop: '10px' }}>
       ${sub ? html`<button class="btn" disabled=${busy} onClick=${off}>オフにする</button><button class="btn soft" onClick=${test}>テスト</button>`
         : html`<button class="btn primary" disabled=${busy} onClick=${on}>通知をオンにする</button>`}
     </div>
     ${msg && html`<p class="muted">${msg}</p>`}
-    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/list">リスト</a>の上の「設定」から選べます。</p>
+    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/list/todo">To Do</a>の上の「＋ 編集」から選べます。</p>
   </div>`;
 }

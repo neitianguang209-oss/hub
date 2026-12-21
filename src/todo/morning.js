@@ -70,8 +70,9 @@ export function buildModel(s, h, p, t) {
   // 洗濯: 2〜3日に1回。今日〜明日が目安。やらなければ翌日に残る
   const lTasks = s.tasks.filter((x) => x.list === '掃除' && x.title === '洗濯');
   const lOpen = lTasks.filter((x) => isOpen(x) && x.due && x.due <= tm).sort((a, b) => a.due.localeCompare(b.due))[0];
-  const lDone = lTasks.some((x) => x.status === '完了' && x.completed_jst?.startsWith(tm));
-  const laundry = lOpen || lDone ? { key: 'laundry', task: lOpen, done: !lOpen && lDone, late: lOpen ? Math.max(0, daysBetween(lOpen.due, tm)) : 0, min: MIN.laundry } : null;
+  const lDoneTask = lTasks.find((x) => x.status === '完了' && x.completed_jst?.startsWith(tm));
+  const lDone = !!lDoneTask;
+  const laundry = lOpen || lDone ? { key: 'laundry', task: lOpen || lDoneTask, done: !lOpen && lDone, late: lOpen ? Math.max(0, daysBetween(lOpen.due, tm)) : 0, min: MIN.laundry } : null;
   const foldShow = lTasks.some((x) => x.status === '完了' && x.completed_jst?.startsWith(addDays(tm, -1)));
   const fold = foldShow ? { key: 'fold', done: m.fold === tm, min: MIN.fold } : null;
   // 周期掃除: 朝家事を25分に収めるため、今日は1〜2件に絞る。残りは翌日へ回せる
@@ -148,10 +149,11 @@ export function Morning({ s, h, t, toast, model: mo }) {
     const cur = getPrefs().morning || {};
     if (cur.wdone === tm) return; // 二重に押されても1回だけ
     const prev = h.days.find((d) => d.day === tm) || {};
-    const next = { ...cur, wi: (mo.shownI + 1) % WORKOUTS.length, wlast: mo.shownI, wdone: tm, wmin: mo.wMin };
+    const next = { ...cur, wi: (mo.shownI + 1) % WORKOUTS.length, wlast: mo.shownI, wdone: tm, wmin: mo.wMin, wprev: { day: tm, workout: prev.workout || '', min: prev.workout_min ?? '' } };
     try {
       hint(await setPref('morning', next));
-      await health.save({ day: tm, workout: mo.menu.map((x) => x.replace(/ /g, '')).join('／'), workout_min: mo.wMin });
+      const menu = mo.menu.map((x) => x.replace(/ /g, '')).join('／');
+      await health.save({ day: tm, workout: [prev.workout, menu].filter(Boolean).join('／'), workout_min: (Number(prev.workout_min) || 0) + mo.wMin });
       toast({ text: `${praise[Math.floor(Math.random() * praise.length)]}。筋トレ${mo.wMin}分を健康の記録に入れました。あしたは「${WORKOUTS[next.wi][0]}」から`,
         undo: () => { setPref('morning', { ...(getPrefs().morning || {}), wi: mo.shownI, wdone: '', wmin: 0 }).catch(() => {}); health.save({ day: tm, workout: prev.workout || '', workout_min: prev.workout_min ?? '' }).catch(() => {}); } });
     } catch (e) { toast({ text: e.message }); }
@@ -160,8 +162,9 @@ export function Morning({ s, h, t, toast, model: mo }) {
     const cur = getPrefs().morning || {};
     if (cur.wdone !== tm) return;
     try {
-      hint(await setPref('morning', { ...cur, wi: mo.shownI, wdone: '', wmin: 0 }));
-      await health.save({ day: tm, workout: '', workout_min: '' });
+      const before = cur.wprev?.day === tm ? cur.wprev : { workout: '', min: '' };
+      hint(await setPref('morning', { ...cur, wi: mo.shownI, wdone: '', wmin: 0, wprev: null }));
+      await health.save({ day: tm, workout: before.workout, workout_min: before.min });
       toast({ text: '筋トレを未完了に戻しました(パターンも元に戻りました)' });
     } catch (e) { toast({ text: e.message }); }
   });
@@ -173,7 +176,7 @@ export function Morning({ s, h, t, toast, model: mo }) {
   })();
   const toggleFold = guard('fold', () => run(upd({ fold: mo.fold?.done ? '' : tm })));
   const doneTask = (x, key) => guard(key, async () => {
-    try { await store.change(x.id, { status: x.status === '完了' ? '未着手' : '完了' }); } catch (e) { toast({ text: e.message }); }
+    try { await store.change(x.id, x.status === '完了' ? { status: '未着手' } : { status: '完了', done_on: tm }); } catch (e) { toast({ text: e.message }); }
   })();
   const pushTomorrow = async (xs) => {
     try { for (const x of xs) await store.change(x.id, { due: addDays(tm, 1) }); toast({ text: `${xs.length}件を明日に回しました` }); } catch (e) { toast({ text: e.message }); }
@@ -181,7 +184,8 @@ export function Morning({ s, h, t, toast, model: mo }) {
   const skip = (key, why, task) => {
     const cur = getPrefs().morning || {};
     const day = { ...(cur.skips?.[tm] || {}), [key]: why };
-    run(upd({ skips: pruneKeys({ ...(cur.skips || {}), [tm]: day }, 40) }));
+    const prevs = task ? { skipPrev: pruneKeys({ ...(cur.skipPrev || {}), [tm]: { ...(cur.skipPrev?.[tm] || {}), [key]: { id: task.id, due: task.due } } }, 10) } : {};
+    run(upd({ skips: pruneKeys({ ...(cur.skips || {}), [tm]: day }, 40), ...prevs }));
     if (task) pushTomorrow([task]);
   };
   const unskip = (key) => {
@@ -189,6 +193,8 @@ export function Morning({ s, h, t, toast, model: mo }) {
     const day = { ...(cur.skips?.[tm] || {}) };
     delete day[key];
     run(upd({ skips: { ...(cur.skips || {}), [tm]: day } }));
+    const prev = cur.skipPrev?.[tm]?.[key];
+    if (prev) store.change(prev.id, { due: prev.due }).catch((e) => toast({ text: e.message }));
   };
   const addJunk = async (name) => {
     try { await store.add({ list_name: MORNING_LIST, title: `1捨て: ${name}`, due: tm, force: 'true' }); } catch (e) { toast({ text: e.message }); }
@@ -206,6 +212,7 @@ export function Morning({ s, h, t, toast, model: mo }) {
     return `${Math.floor((mins + 1440) % 1440 / 60)}:${String((mins + 1440) % 60).padStart(2, '0')}`;
   })();
 
+  const close = () => setSheet('');
   if (resting) {
     return html`<section class="card morning rest"><h3><span class="dot" style=${{ background: 'var(--c-health)' }}></span>今日は休む日<small class="fine">朝の分はお休み。筋トレのパターンも連続記録もそのままです</small></h3>
       <div class="mtools"><button class="btn small" onClick=${() => run(upd({ rest: { ...(m.rest || {}), days: (m.rest?.days || []).filter((d) => d !== tm) } }))}>休みをやめる</button>
@@ -218,10 +225,22 @@ export function Morning({ s, h, t, toast, model: mo }) {
   const goal = Number(g.workouts) || 3;
   const wk = weekWorkouts(h, tm);
   const hasAny = mo.total > 0 || mo.sk('workout');
-  return html`<section class="card morning">
-    <h3><span class="dot" style=${{ background: 'var(--c-health)' }}></span>朝のこと<small class="num">${mo.done}/${mo.total}</small>
-      ${mo.left > 0 && html`<small class="fine">あと約${mo.leftMin}分${leaveBy ? ` ・ ${m.leave}に出るなら ${leaveBy} までに始める` : ''}</small>`}
-      ${mo.left === 0 && mo.total > 0 && html`<small class="fine">ぜんぶ終わり。いい朝でした</small>`}</h3>
+  const need = mo.left > 0 ? `あと約${mo.leftMin}分` : mo.total > 0 ? 'ぜんぶ終わり' : '今日はありません';
+  const tiles = [
+    ...(!mo.sk('workout') ? [{ key: 'w', done: mo.wDone, label: `筋トレ ${mo.wMin}分`, run: mo.wDone ? undoWorkout : doWorkout }] : []),
+    ...mo.chores.filter((c) => mo.visible.has(c.key)).map((c) => ({ key: c.key, done: c.done, label: c.title, run: () => toggleChore(c.id) })),
+    ...(mo.laundry && mo.visible.has('laundry') ? [{ key: 'laundry', done: mo.laundry.done, label: '洗濯', late: !mo.laundry.done && mo.laundry.late > 0, run: () => mo.laundry.task && doneTask(mo.laundry.task, 'laundry') }] : []),
+    ...(mo.fold && mo.visible.has('fold') ? [{ key: 'fold', done: mo.fold.done, label: '洗濯の取り込み', run: toggleFold }] : []),
+    ...mo.cleans.filter((c) => mo.visible.has(c.key)).map((c) => ({ key: c.key, done: c.done, label: c.task.title, late: !c.done && c.late > 0, run: () => doneTask(c.task, c.key) })),
+    ...(!mo.lite && mo.junk.cands.length && mo.visible.has('junk') ? [{ key: 'junk', done: mo.junk.done, label: '1捨て', run: () => setSheet('detail') }] : []),
+    ...(!mo.lite ? mo.extras.filter((x) => mo.visible.has('x:' + x.id)).map((x) => ({ key: 'x:' + x.id, done: x.status === '完了', label: x.title, run: () => doneTask(x, 'x' + x.id) })) : []),
+  ];
+  return html`<section class="amini">
+    <div class="sec-title"><span class="dot" style=${{ background: 'var(--c-health)' }}></span>朝のこと<small class="fine num">${mo.done}/${mo.total} ・ ${need}</small>
+      <button class="more-link" onClick=${() => setSheet('detail')}>くわしく ›</button></div>
+    ${mo.left > 0 && html`<div class="tiles">${tiles.map((c) => html`<button key=${c.key} class=${'tile' + (c.done ? ' done' : '') + (c.late ? ' late' : '')} aria-pressed=${c.done} onClick=${c.run}><i>✓</i><span>${c.label}</span></button>`)}</div>`}
+    ${sheet === 'detail' && html`<${Sheet} title="朝のこと" onClose=${close}><div class="morning">
+    <p class="fine">${need}${mo.left > 0 && leaveBy ? ` ・ ${m.leave}に出るなら ${leaveBy} までに始める` : ''}</p>
     ${mo.shifted && html`<p class="fine mnote">夜中の3時までは前の日(${dateShort(tm)})の分として記録されます</p>`}
     ${liteOn && html`<p class="fine mnote">忙しい日モード: 筋トレ${LITE_MIN}分(1種目)＋家事は1つだけ。やったらパターンも進みます</p>`}
 
@@ -245,19 +264,16 @@ export function Morning({ s, h, t, toast, model: mo }) {
     ${mo.fold && mo.visible.has('fold') && html`<${Check} done=${mo.fold.done} label="洗濯物の取り込み" sub="きのう洗濯したので" onClick=${toggleFold}>${!mo.fold.done && html`<${SkipBtn} onSkip=${(w) => skip('fold', w)} />`}<//>`}
 
     ${mo.cleans.filter((c) => mo.visible.has(c.key)).map((c) => html`<${Check} key=${c.key} done=${c.done} label=${c.task.title} badge=${c.done ? '' : c.late > 0 ? `${c.late}日過ぎ` : '今日'} tone=${c.late > 0 ? 'late' : ''}
-      onClick=${() => !c.done && doneTask(c.task, c.key)}>${!c.done && html`<${SkipBtn} onSkip=${(w) => skip(c.key, w, c.task)} />`}<//>`)}
+      onClick=${() => doneTask(c.task, c.key)}>${!c.done && html`<${SkipBtn} onSkip=${(w) => skip(c.key, w, c.task)} />`}<//>`)}
     ${!mo.lite && mo.deferred.length > 0 && html`<div class="mdefer fine">ほかに掃除 ${mo.deferred.length}件(${mo.deferred.slice(0, 3).map((x) => x.title).join('・')}${mo.deferred.length > 3 ? '…' : ''})は今日の朝に入りきらないので、あとまわし。
       <button class="mini-btn" onClick=${() => pushTomorrow(mo.deferred)}>明日へ回す</button><button class="mini-btn" onClick=${() => upd({ pull: { day: tm, ids: [...((getPrefs().morning?.pull?.day === tm && getPrefs().morning.pull.ids) || []), mo.deferred[0].id] } })}>もう1件やる</button></div>`}
 
-    ${!mo.lite && html`<div class="mjunk">
-      <p class="mhead"><b>1捨て</b><small class="fine"> ${mo.junk.cands.length ? `5つから1つ選ぶ。「朝のこと」では1件として数えます${mo.junk.done ? '(済み)' : ''}` : '(分母に入れていません)'}</small></p>
-      ${mo.junk.cands.length === 0 && html`<p class="empty mini">候補未記入 — ケロマツが前の晩に書きます。自分で決めたものはここから足せます</p>`}
+    ${!mo.lite && mo.junk.cands.length > 0 && html`<div class="mjunk">
+      <p class="mhead"><b>1捨て</b><small class="fine"> 1つ選ぶと1件${mo.junk.done ? '(済み)' : ''}・これまで${mo.junk.total}個</small></p>
       ${mo.junk.cands.map((c) => html`<${Check} key=${c.x.id} done=${c.x.status === '完了'} label=${c.name} badge=${c.kind} sub=${c.note} onClick=${() => doneTask(c.x, 'j' + c.x.id)} />`)}
-      ${mo.junk.cands.length > 0 && !mo.junk.both && html`<p class="fine mnote">物理とデジタルが1つずつそろっていません(ケロマツに伝えます)</p>`}
-      <${JunkAdd} onAdd=${addJunk} />
-      <p class="fine mnote">これまでに捨てた数: ${mo.junk.total}個(同じ候補は繰り返し出しません)</p>
-      ${mo.junk.cands.length > 0 && !mo.sk('junk') && !mo.junk.done && html`<${SkipBtn} onSkip=${(w) => skip('junk', w)} />`}
+      ${!mo.sk('junk') && !mo.junk.done && html`<${SkipBtn} onSkip=${(w) => skip('junk', w)} />`}
     </div>`}
+    ${!mo.lite && html`<div class="mjunk"><${JunkAdd} onAdd=${addJunk} /></div>`}
     ${!mo.lite && mo.extras.filter((x) => mo.visible.has('x:' + x.id)).map((x) => html`<${Check} key=${x.id} done=${x.status === '完了'} label=${x.title} sub=${x.notes ? x.notes.split('\n')[0] : ''} onClick=${() => doneTask(x, 'x' + x.id)} />`)}
 
     ${skippedRows.length > 0 && html`<p class="fine mnote">今日はやらない: ${skippedRows.map(([k, w]) => html`<span key=${k}>${sname(k)}${w !== '-' ? `(${w})` : ''} <button class="mini-btn" onClick=${() => unskip(k)}>戻す</button> </span>`)}</p>`}
@@ -271,15 +287,16 @@ export function Morning({ s, h, t, toast, model: mo }) {
       <label class="chip">出発 <input type="time" value=${m.leave || ''} onChange=${(e) => run(upd({ leave: e.target.value }))} aria-label="出発時刻" /></label>
       <button class="chip" onClick=${() => setSheet('chores')}>朝家事の設定</button>
     </div>
-    ${sheet === 'rest' && html`<${RestSheet} m=${m} tm=${tm} onClose=${() => setSheet('')} run=${run} />`}
-    ${sheet === 'chores' && html`<${ChoreSheet} onClose=${() => setSheet('')} toast=${toast} />`}
+    </div><//>`}
+    ${sheet === 'rest' && html`<${RestSheet} m=${m} tm=${tm} onClose=${close} run=${run} />`}
+    ${sheet === 'chores' && html`<${ChoreSheet} onClose=${close} toast=${toast} />`}
   </section>`;
 }
 
 function JunkAdd({ onAdd }) {
   const [v, setV] = useState('');
   return html`<form class="adder small" onSubmit=${(e) => { e.preventDefault(); const n = v.trim(); if (n) { onAdd(n); setV(''); } }}>
-    <input type="text" value=${v} maxlength="40" onInput=${(e) => setV(e.target.value)} placeholder="自分で候補を足す" aria-label="1捨ての候補を足す" enterkeyhint="done" />
+    <input type="text" value=${v} maxlength="40" onInput=${(e) => setV(e.target.value)} placeholder="1捨ての候補を足す" aria-label="1捨ての候補を足す" enterkeyhint="done" />
     <button class="btn small" disabled=${!v.trim()}>足す</button></form>`;
 }
 

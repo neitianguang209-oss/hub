@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today } from './core.js';
 import { Icon } from './icons.js';
 import { TodoTab, todoExport } from './todo/index.js';
+import { todayCount } from './todo/today.js';
+import { morningDay } from './todo/morning.js';
+import * as healthStore from './health/store.js';
 import { HealthTab, healthExport } from './health/index.js';
 import { Moved } from './moved.js';
 import { Notify } from './notify.js';
@@ -12,12 +15,17 @@ import * as todoStore from './todo/store.js';
 import * as prefs from './prefs.js';
 import * as outbox from './outbox.js';
 
-const TABS = [
+// 下のボタンに置けるもの(設定で最大5つ。きょうは固定)。既定は前の5つ
+export const ALL_TABS = [
   { id: 'today', label: 'きょう', icon: 'home', color: 'var(--c-todo)' },
-  { id: 'list', label: 'リスト', icon: 'check', color: 'var(--l-todo)' },
+  { id: 'todo', label: 'To Do', icon: 'check', color: 'var(--l-todo)', href: '#/list/todo' },
+  { id: 'job', label: '就活', icon: 'case', color: 'var(--l-job)' },
   { id: 'shop', label: '買い物', icon: 'cart', color: 'var(--l-food)' },
   { id: 'clean', label: '掃除', icon: 'broom', color: 'var(--l-clean)' },
+  { id: 'make', label: '作る・直す', icon: 'pen', color: 'var(--l-make)', href: '#/list/make' },
 ];
+const DEFAULT_TABS = ['today', 'todo', 'job', 'shop', 'clean'];
+const tabsOf = (p) => { const ids = (p.bottom_tabs || DEFAULT_TABS).filter((k) => ALL_TABS.some((t) => t.id === k)); return ALL_TABS.filter((t) => t.id === 'today' || ids.includes(t.id)); };
 const EXPORTS = { todo: todoExport, health: healthExport };
 
 takeKeyFromUrl();
@@ -34,16 +42,17 @@ function applyTheme(v) {
 applyTheme(lsGet('hub:theme') || '');
 
 // 前の版の場所(通知・ショートカット・ブックマーク)も開けるようにしておく
-const OLD = { shop: 'shop', kaimono: 'shop', clean: 'clean', todo: 'list/todo', job: 'list/job', make: 'list/make', late: 'today/due:late', today: 'today', add: 'today/add' };
+const OLD = { shop: 'shop', kaimono: 'shop', clean: 'clean', todo: 'list/todo', job: 'job', make: 'list/make', late: 'today', today: 'today', add: 'today/add' };
 const parse = () => {
   let path = location.hash.replace(/^#\/?/, '');
   try { path = decodeURIComponent(path); } catch { /* そのまま */ }
   let [tab, page = ''] = path.split('/');
   if (tab === 'todo') [tab, page = ''] = (OLD[page] || 'today').split('/');
+  if (tab === 'list' && page === 'job') [tab, page] = ['job', ''];
   if (tab === 'settings' || tab === 'health') return { tab, page: '' };
   if (tab === 'study' || tab === 'entame') return { tab: 'moved', page: tab };
   // 指定なしで開いたとき(ホーム画面のアイコン)は「きょう」
-  return TABS.some((t) => t.id === tab) ? { tab, page } : { tab: 'today', page: '' };
+  return ['today', 'list', 'job', 'shop', 'clean'].includes(tab) ? { tab, page } : { tab: 'today', page: '' };
 };
 
 // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
@@ -90,17 +99,37 @@ function Settings({ onKey }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   return html`<div class="page">
-    <header class="top"><h1>設定</h1></header>
+    <header class="top"><a class="back" href="#/today">‹ きょう</a><h1>設定</h1></header>
+    <${BottomBar} />
     <section class="card"><h3><span class="dot"></span>通知</h3><${Notify} /></section>
     <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
     <${Unsent} />
-    <section class="card"><h3><span class="dot"></span>ほかのアプリ</h3>
+    <section class="card"><h3><span class="dot"></span>ほかの画面・アプリ</h3>
+      ${ALL_TABS.slice(1).map((t) => html`<a class="mini" key=${t.id} href=${t.href || '#/' + t.id}><span class="grow ttl">${t.label}</span></a>`)}
       <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a>
       <a class="mini" href="../mirumono/"><span class="grow ttl">みるもの(映画・ドラマ・アニメ)</span></a>
       <a class="mini" href="#/health"><span class="grow ttl">健康</span></a></section>
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
     ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
   </div>`;
+}
+
+// 下のボタンの並び(全端末共通)。6つ目は入らない
+function BottomBar() {
+  const p = prefs.usePrefs();
+  const ids = tabsOf(p).map((t) => t.id);
+  const [msg, setMsg] = useState('');
+  const flip = (id) => {
+    if (id === 'today') return;
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    if (next.length > 5) { setMsg('下のボタンは5つまでです。先にどれかを外してください'); return; }
+    setMsg('');
+    prefs.setPref('bottom_tabs', next).catch((e) => setMsg(e.message));
+  };
+  return html`<section class="card"><h3><span class="dot"></span>下のボタン</h3>
+    <p class="muted">5つまで。外したものも、きょうの画面や下の「ほかのアプリ」から開けます。</p>
+    <div class="chips wrap">${ALL_TABS.map((t) => html`<button key=${t.id} class=${'chip' + (ids.includes(t.id) ? ' on' : '')} aria-pressed=${ids.includes(t.id)} disabled=${t.id === 'today'} onClick=${() => flip(t.id)}>${t.label}</button>`)}</div>
+    ${msg && html`<p class="warn">${msg}</p>`}</section>`;
 }
 
 // 未送信(電波がなかったときに押したこと)。送れるまで端末に残る
@@ -115,24 +144,26 @@ function Unsent() {
     <button class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
 }
 
-// 「きょう」のしるしとアプリの数字: 期限切れ+今日
+// 「きょう」のしるしとアプリの数字: きょうの見出しの「あと○件」と同じ数え方
 function useBadge() {
   const [s, setS] = useState(todoStore.getState);
+  const [h, setH] = useState(healthStore.getState);
+  const p = prefs.usePrefs();
   useEffect(() => todoStore.subscribe(setS), []);
-  const t = today();
-  const late = s.tasks.filter((x) => x.due && x.status !== '完了' && x.status !== '取り消し' && x.due <= t && x.list !== '朝').length
-    + s.jobs.filter((j) => j.due === t).length;
+  useEffect(() => healthStore.subscribe(setH), []);
+  const real = today();
+  const n = todayCount(s, h, p, morningDay(real), real);
   useEffect(() => {
-    if (navigator.setAppBadge) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge?.())?.catch?.(() => {});
-  }, [late]);
-  return late;
+    if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge?.())?.catch?.(() => {});
+  }, [n]);
+  return n;
 }
 
 function App() {
   const [route, setRoute] = useState(parse);
   const [hasKey, setHasKey] = useState(!!getKey());
   const badge = useBadge();
-  const hiddenTabs = prefs.usePrefs().hidden_tabs || [];
+  const tabs = tabsOf(prefs.usePrefs());
   useEffect(() => {
     const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', f);
@@ -142,7 +173,8 @@ function App() {
   useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); prefs.load(); }); } }, [hasKey]);
   useEffect(() => { document.documentElement.dataset.tab = route.tab === 'health' || route.tab === 'settings' ? route.tab : 'todo'; }, [route.tab]);
   // 健康と引っ越し案内は「きょう」の下
-  const on = route.tab === 'health' || route.tab === 'moved' ? 'today' : route.tab;
+  const on = route.tab === 'health' || route.tab === 'moved' ? 'today'
+    : route.tab === 'list' ? (route.page === 'make' && tabs.some((t) => t.id === 'make') ? 'make' : 'todo') : route.tab;
   const view = () => {
     if (!hasKey) return html`<${KeyGate} onDone=${() => setHasKey(true)} />`;
     if (route.tab === 'settings') return html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/today'; }} />`;
@@ -156,10 +188,9 @@ function App() {
       <div class="bottom-space"></div>
     </main>
     <nav class="tabbar">
-      ${TABS.filter((t) => !hiddenTabs.includes(t.id) || on === t.id).map((t) => html`<a key=${t.id} href=${'#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
+      ${tabs.map((t) => html`<a key=${t.id} href=${t.href || '#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
         <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
-        ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`期限切れ・今日 ${badge}件`}>${badge}</span>`}</a>`)}
-      <a href="#/settings" class=${on === 'settings' ? 'on' : ''} style=${{ '--tabc': 'var(--c-set)' }}><span class="pill"><${Icon} name="gear" /></span>設定</a>
+        ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`今日やること ${badge}件`}>${badge}</span>`}</a>`)}
     </nav>
   </div>`;
 }
