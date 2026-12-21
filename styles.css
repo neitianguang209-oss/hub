@@ -614,3 +614,47 @@ a.howbtn, a.btn { text-decoration: none; }
 .mrow .todo-body { padding: 10px 0; }
 .mrow .todo-body .fine { display: block; }
 .mwait { margin: 4px 0 0; }
+
+/* v19 朝のこと: 件数・バッジ・取り消し・休む日・ふりかえり */
+.morning h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.morning.rest { opacity: 0.9; }
+.mbadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: var(--tc-soft, #f1e9e4); color: var(--ink2); vertical-align: 1px; }
+.mbadge.late { background: var(--d-late); color: #fff; }
+.mnote { margin: 2px 0 4px; }
+.mtmr { margin: 8px 0 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.mtools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.mtools .chip input { border: 0; background: transparent; font: inherit; width: 6.2em; min-height: 0; padding: 0; }
+.mskip { flex: none; min-width: 36px; min-height: 36px; border: 0; background: transparent; color: var(--ink3); font-size: 18px; }
+.mwhy { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; max-width: 48%; }
+.mini-btn { min-height: 28px; padding: 0 9px; margin-left: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font: inherit; font-size: 12px; }
+.mini-btn.on { background: var(--tc-soft); border-color: var(--c-health); color: var(--ink); }
+.mdefer { margin: 6px 0; padding: 6px 8px; background: var(--bg); border-radius: var(--r-s); }
+.mjunk { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.mhead { margin: 4px 0; }
+.empty.mini { margin: 4px 0; padding: 8px; font-size: 13px; }
+.adder.small { display: flex; gap: 6px; margin: 6px 0; }
+.adder.small input { flex: 1; min-width: 0; }
+.choreedit { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.choreedit .row { display: flex; gap: 6px; margin-bottom: 6px; }
+.choreedit .row input { flex: 1; min-width: 0; }
+.mcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12px; }
+.mcal .wd { color: var(--ink3); font-size: 11px; }
+.mcal .cd { position: relative; min-height: 38px; padding-top: 3px; border-radius: 6px; }
+.mcal .cd.today { outline: 1.5px solid var(--c-health); }
+.mcal .cd.rest { background: var(--bg); color: var(--ink3); }
+.mcal .pts { display: flex; gap: 2px; justify-content: center; margin-top: 3px; min-height: 7px; }
+.pt { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 4px; }
+.pts .pt { margin: 0; }
+.pt.w { background: var(--c-health); } .pt.k { background: var(--l-clean, #6c9bb8); } .pt.j { background: var(--l-want, #c56f9d); }
+@keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.todo.mrow.done .check i, .mworkout.done .check i { animation: pop 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .todo.mrow.done .check i, .mworkout.done .check i { animation: none; } }
+.mmenu { display: block; font-size: 12.5px; color: var(--ink2); margin: 2px 0; line-height: 1.45; }
+.mbadge.min { background: transparent; color: var(--ink3); font-weight: 400; padding: 0 2px; }
+.morning .mrow .todo-body { padding: 3px 0; }
+.morning .mrow .check { min-height: 40px; }
+.morning .mrow .todo-body .fine { font-size: 11.5px; }
+.mworkout { padding: 2px 0 6px; }
+.mworkout .check { width: 46px; min-height: 46px; }
+.mini-btn.rain { margin: 0; min-width: 34px; }
+.mnote { font-size: 11.5px; }

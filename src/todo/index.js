@@ -11,7 +11,7 @@ import * as store from './store.js';
 import * as outbox from '../outbox.js';
 import * as health from '../health/store.js';
 import { Jobs, JobRow, JobSheet } from './jobs.js';
-import { Morning, isMorning } from './morning.js';
+import { Morning, MorningReview, isMorning, isMorningClean, buildModel, isRest, morningDay } from './morning.js';
 import { LIST_SHORT, addLists, setCustomLists, parseText, parseLine, dueChoices } from './quick.js';
 import { nextAfter, everyJa, laterJa, lastDoneMap, dirt, dirtLevel, DIRT_JA, areaOf, AREA_ORDER } from './clean.js';
 
@@ -308,21 +308,32 @@ function Done({ items, rowProps, label = '完了' }) {
 /* ---- きょう: 今日やることを、その場で終わらせられるように ---- */
 function Today({ s, h, t, rowProps, go, toast, onJob }) {
   const open = s.tasks.filter(isOpen);
-  const now = open.filter((x) => x.due && x.due <= t && !offToday(x.list)).sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title, 'ja'));
+  const prefs = usePrefs();
+  const mo = buildModel(s, h, prefs, t);
+  const inAm = (x) => isMorningClean(x, t); // 期限の来た掃除・洗濯は「朝のこと」側で出す
+  const now = open.filter((x) => x.due && x.due <= t && !offToday(x.list) && !inAm(x)).sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title, 'ja'));
   const jobsNow = s.jobs.filter((j) => j.due === t);
   const soon = open.filter((x) => x.list !== '掃除' && !offToday(x.list) && x.due && x.due > t && daysBetween(t, x.due) <= 6);
   const jobsSoon = s.jobs.filter((j) => j.due && j.due > t && daysBetween(t, j.due) <= 6);
-  const late = open.filter((x) => x.due && x.due < t && !offToday(x.list));
+  const late = open.filter((x) => x.due && x.due < t && !offToday(x.list) && !inAm(x));
   const clean = open.filter((x) => x.list === '掃除' && x.due && x.due > t).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
   const wk = health.thisWeek(h.days, t);
   const shop = open.filter((x) => x.list === '食材' || x.list === '日用品').length;
   const nodue = open.filter((x) => x.list === 'To Doリスト' && !x.due).length;
   // 今日終わらせた数と、何日つづけて何か終わらせたか(Things・TickTick の「今日の達成」)
   const doneDays = new Set(s.tasks.filter((x) => x.status === '完了' && x.completed_by === '本人' && x.completed_jst).map((x) => x.completed_jst.slice(0, 10)));
-  const doneToday = s.tasks.filter((x) => x.status === '完了' && x.completed_jst?.startsWith(t) && !offToday(x.list)).length;
-  const left = now.length + jobsNow.length;
+  const doneToday = s.tasks.filter((x) => x.status === '完了' && x.completed_jst?.startsWith(t) && !offToday(x.list) && x.list !== '掃除').length;
+  const restDays = prefs.morning || {};
+  const otherLeft = now.length + jobsNow.length;
+  const left = otherLeft + mo.left;
+  // つづけて何日: 休む日はとばして数える(休んでもゼロに戻らない)。朝を1つでもやった日も数える
+  Object.keys(restDays.log || {}).forEach((d) => { if (restDays.log[d].c > 0) doneDays.add(d); });
+  s.tasks.filter((x) => x.status === '完了' && x.list === '掃除' && x.completed_jst).forEach((x) => doneDays.add(x.completed_jst.slice(0, 10)));
+  h.days.filter((d) => d.workout_min > 0).forEach((d) => doneDays.add(d.day));
   let streak = 0;
-  for (let d = doneDays.has(t) ? t : addDays(t, -1); doneDays.has(d); d = addDays(d, -1)) streak += 1;
+  const okDay = (d) => doneDays.has(d) || isRest(restDays, d);
+  for (let d = doneDays.has(t) || isRest(restDays, t) ? t : addDays(t, -1); okDay(d); d = addDays(d, -1)) { if (!isRest(restDays, d) || doneDays.has(d)) streak += 1; }
+  const best = (() => { const ds = [...doneDays].sort(); let b = 0, c = 0, prev = ''; ds.forEach((d) => { c = prev && addDays(prev, 1) === d ? c + 1 : 1; b = Math.max(b, c); prev = d; }); return b; })();
   const last = useMemo(() => lastDoneMap(s.tasks), [s.tasks]);
   const snoozeAll = async () => {
     if (!window.confirm(`期限切れ ${late.length}件を、ぜんぶ明日に回しますか?`)) return;
@@ -332,14 +343,14 @@ function Today({ s, h, t, rowProps, go, toast, onJob }) {
   return html`<div>
     <section class="hero">
       <div class="grow"><p class="hello">${dateJa(t)}</p>
-        <p class="cheer">${left === 0 ? (doneToday ? '今日の分はぜんぶ終わり。おつかれさま' : '今日までのものはありません') : `今日の分は あと${left}件`}</p>
-        ${streak > 1 && html`<p class="fine">${streak}日つづけて何か終わらせています</p>`}</div>
-      <${Ring} n=${doneToday} d=${doneToday + left} label="今日の達成" size=${72} />
+        <p class="cheer">${left === 0 ? (doneToday + mo.done ? '今日の分はぜんぶ終わり。おつかれさま' : '今日までのものはありません') : `今日の分は あと${left}件`}</p>
+        <p class="fine">${mo.rest ? '今日は休む日(朝の分は数えません) ・ ' : `朝 あと${mo.left}件 ＋ ほか あと${otherLeft}件 ・ `}${streak > 1 ? `${streak}日つづけています` : 'また今日から1日目でだいじょうぶ'}${best > 1 ? `(最長${best}日)` : ''}</p></div>
+      <${Ring} n=${doneToday + mo.done} d=${doneToday + mo.done + left} label="今日の達成" size=${72} />
     </section>
-    <${Morning} s=${s} h=${h} t=${t} toast=${toast} />
+    <${Morning} s=${s} h=${h} t=${t} toast=${toast} model=${mo} />
     <div class="stat-row">
       <button class="stat" style=${{ '--c': 'var(--d-late)' }} onClick=${() => go('due:late')} aria-label=${`期限切れ ${late.length}件を見る`}><b class="num">${late.length}</b><span>期限切れ ›</span></button>
-      <button class="stat" style=${{ '--c': 'var(--d-today)' }} onClick=${() => go('due:today')} aria-label=${`今日まで ${now.length - late.length + jobsNow.length}件を見る`}><b class="num">${open.filter((x) => x.due === t && !offToday(x.list)).length + jobsNow.length}</b><span>今日まで ›</span></button>
+      <button class="stat" style=${{ '--c': 'var(--d-today)' }} onClick=${() => go('due:today')} aria-label=${`今日まで ${now.length - late.length + jobsNow.length}件を見る`}><b class="num">${open.filter((x) => x.due === t && !offToday(x.list) && !inAm(x)).length + jobsNow.length}</b><span>今日まで ›</span></button>
       <button class="stat" style=${{ '--c': 'var(--l-food)' }} onClick=${() => go('買い物')}><b class="num">${shop}</b><span>買うもの ›</span></button>
     </div>
 
@@ -352,6 +363,7 @@ function Today({ s, h, t, rowProps, go, toast, onJob }) {
           <div class="list">${xs.map((x) => html`<${Row} key=${x.id} x=${x} ...${rowProps} />`)}</div><//>`; })}
       </div>`}
 
+    <${MorningReview} s=${s} h=${h} t=${t} />
     <${Fold} id="today-soon" title="これから1週間" count=${soon.length + jobsSoon.length}>
       ${soon.length + jobsSoon.length === 0 && html`<p class="empty">1週間以内の期限はありません。</p>`}
       ${jobsSoon.length > 0 && html`<${Group} id="soon:就活" label="就活の締切" count=${jobsSoon.length} color="var(--l-job)"><div class="list">${jobsSoon.map((j) => html`<${JobRow} key=${j.id} j=${j} t=${t} toast=${toast} onOpen=${onJob} />`)}</div><//>`}
@@ -376,7 +388,7 @@ function Today({ s, h, t, rowProps, go, toast, onJob }) {
 /* ---- 「期限切れ」「今日まで」を押したときの一覧(リストごと) ---- */
 function DueList({ s, t, which, rowProps, go, toast, onJob }) {
   const hit = (d) => d && (which === 'late' ? d < t : d === t);
-  const open = s.tasks.filter((x) => isOpen(x) && hit(x.due) && !isMorning(x));
+  const open = s.tasks.filter((x) => isOpen(x) && hit(x.due) && !isMorning(x) && !isMorningClean(x, t));
   const jobs = which === 'today' ? s.jobs.filter((j) => j.due === t) : [];
   const lists = [...new Set(open.map((x) => x.list))];
   const snoozeAll = async () => {
