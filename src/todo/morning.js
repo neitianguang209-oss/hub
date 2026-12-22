@@ -82,9 +82,10 @@ export function buildModel(s, h, p, t) {
   const pull = m.pull?.day === tm ? m.pull.ids || [] : [];
   const fixedMin = chores.reduce((a, c) => a + c.min, 0) + (laundry ? MIN.laundry : 0);
   const shown = [];
-  let used = 0;
+  let used = cDone.length * MIN.clean; // 済んだ分も今日の1〜2件に数える(終えるたびに次が出てきて減らない、を防ぐ)
   cOpen.forEach((x) => {
-    if (pull.includes(x.id) || (shown.length < 2 && (shown.length === 0 || fixedMin + used + MIN.clean <= KAJI_CAP))) { shown.push(x); used += MIN.clean; }
+    const n = cDone.length + shown.length;
+    if (pull.includes(x.id) || (n < 2 && (n === 0 || fixedMin + used + MIN.clean <= KAJI_CAP))) { shown.push(x); used += MIN.clean; }
   });
   const cleans = [...cDone.map((x) => ({ key: 'k:' + x.id, task: x, done: true, min: MIN.clean })), ...shown.map((x) => ({ key: 'k:' + x.id, task: x, done: false, late: Math.max(0, daysBetween(x.due, tm)), min: MIN.clean }))];
   const deferred = cOpen.filter((x) => !shown.includes(x));
@@ -106,7 +107,7 @@ export function buildModel(s, h, p, t) {
       ...(laundry && !sk('laundry') ? [{ key: 'laundry', done: laundry.done, min: laundry.min }] : []),
       ...cleans.filter((c) => !sk(c.key)).map((c) => ({ key: c.key, done: c.done, min: c.min }))];
     if (lite) { // 忙しい日: 家事は1つだけ
-      const pick = kaji.find((r) => !r.done) || kaji[0];
+      const pick = kaji.find((r) => r.done) || kaji[0];
       kaji = pick ? [pick] : [];
     }
     rows.push(...kaji);
@@ -172,11 +173,17 @@ export function Morning({ s, h, t, toast, model: mo }) {
     const cur = getPrefs().morning || {};
     const ids = cur.chores?.day === tm ? cur.chores.ids || [] : [];
     const nextIds = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    if (!ids.includes(id)) toast({ text: `済み：${mo.chores.find((c) => c.id === id)?.title || '朝家事'}`, undo: () => toggleChore(id) });
     run(upd({ chores: { day: tm, ids: nextIds }, log: pruneKeys({ ...(cur.log || {}), [tm]: { ...(cur.log?.[tm] || {}), c: nextIds.length } }, 120) }));
   })();
-  const toggleFold = guard('fold', () => run(upd({ fold: mo.fold?.done ? '' : tm })));
+  const toggleFold = guard('fold', () => {
+    if (!mo.fold?.done) toast({ text: '済み：洗濯物の取り込み', undo: () => run(upd({ fold: '' })) });
+    run(upd({ fold: mo.fold?.done ? '' : tm }));
+  });
   const doneTask = (x, key) => guard(key, async () => {
-    try { await store.change(x.id, x.status === '完了' ? { status: '未着手' } : { status: '完了', done_on: tm }); } catch (e) { toast({ text: e.message }); }
+    const back = () => store.change(x.id, { status: '未着手' }).catch((e) => toast({ text: e.message }));
+    if (x.status === '完了') { back(); return; }
+    try { await store.change(x.id, { status: '完了', done_on: tm }); toast({ text: `済み：${x.title}`, undo: back }); } catch (e) { toast({ text: e.message }); }
   })();
   const pushTomorrow = async (xs) => {
     try { for (const x of xs) await store.change(x.id, { due: addDays(tm, 1) }); toast({ text: `${xs.length}件を明日に回しました` }); } catch (e) { toast({ text: e.message }); }
@@ -232,19 +239,26 @@ export function Morning({ s, h, t, toast, model: mo }) {
     ...(mo.laundry && mo.visible.has('laundry') ? [{ key: 'laundry', done: mo.laundry.done, label: '洗濯', late: !mo.laundry.done && mo.laundry.late > 0, run: () => mo.laundry.task && doneTask(mo.laundry.task, 'laundry') }] : []),
     ...(mo.fold && mo.visible.has('fold') ? [{ key: 'fold', done: mo.fold.done, label: '洗濯の取り込み', run: toggleFold }] : []),
     ...mo.cleans.filter((c) => mo.visible.has(c.key)).map((c) => ({ key: c.key, done: c.done, label: c.task.title, late: !c.done && c.late > 0, run: () => doneTask(c.task, c.key) })),
-    ...(!mo.lite && mo.junk.cands.length && mo.visible.has('junk') ? [{ key: 'junk', done: mo.junk.done, label: '1捨て', run: () => setSheet('detail') }] : []),
+    ...(!mo.lite && mo.junk.cands.length && !mo.junk.done && mo.visible.has('junk') ? [{ key: 'junk', done: false, label: '1捨て', run: () => setSheet('detail') }] : []),
+    ...mo.junk.cands.filter((c) => c.x.status === '完了').map((c) => ({ key: 'j' + c.x.id, done: true, label: `1捨て: ${c.name}`, run: () => doneTask(c.x, 'j' + c.x.id) })),
     ...(!mo.lite ? mo.extras.filter((x) => mo.visible.has('x:' + x.id)).map((x) => ({ key: 'x:' + x.id, done: x.status === '完了', label: x.title, run: () => doneTask(x, 'x' + x.id) })) : []),
   ];
+  // 済んだものはその場で消して「済み」に畳む(v21)。押すと戻せる
+  const todoTiles = tiles.filter((c) => !c.done);
+  const doneTiles = tiles.filter((c) => c.done);
+  const doneBar = doneTiles.length > 0 && html`<details class="mdone"><summary>済み ${doneTiles.length}件</summary>
+    <div class="chips wrap">${doneTiles.map((c) => html`<button key=${c.key} class="chip" onClick=${c.run} aria-label=${`「${c.label}」を未完了に戻す`}>✓ ${c.label}<small> 戻す</small></button>`)}</div></details>`;
   return html`<section class="amini">
     <div class="sec-title"><span class="dot" style=${{ background: 'var(--c-health)' }}></span>朝のこと<small class="fine num">${mo.done}/${mo.total} ・ ${need}</small>
       <button class="more-link" onClick=${() => setSheet('detail')}>くわしく ›</button></div>
-    ${mo.left > 0 && html`<div class="tiles">${tiles.map((c) => html`<button key=${c.key} class=${'tile' + (c.done ? ' done' : '') + (c.late ? ' late' : '')} aria-pressed=${c.done} onClick=${c.run}><i>✓</i><span>${c.label}</span></button>`)}</div>`}
+    ${todoTiles.length > 0 && html`<div class="tiles">${todoTiles.map((c) => html`<button key=${c.key} class=${'tile' + (c.done ? ' done' : '') + (c.late ? ' late' : '')} aria-pressed=${c.done} onClick=${c.run}><i>✓</i><span>${c.label}</span></button>`)}</div>`}
+    ${doneBar}
     ${sheet === 'detail' && html`<${Sheet} title="朝のこと" onClose=${close}><div class="morning">
     <p class="fine">${need}${mo.left > 0 && leaveBy ? ` ・ ${m.leave}に出るなら ${leaveBy} までに始める` : ''}</p>
     ${mo.shifted && html`<p class="fine mnote">夜中の3時までは前の日(${dateShort(tm)})の分として記録されます</p>`}
     ${liteOn && html`<p class="fine mnote">忙しい日モード: 筋トレ${LITE_MIN}分(1種目)＋家事は1つだけ。やったらパターンも進みます</p>`}
 
-    ${!mo.sk('workout') && html`<div class=${'mworkout' + (mo.wDone ? ' done' : '')}>
+    ${!mo.sk('workout') && !mo.wDone && html`<div class=${'mworkout' + (mo.wDone ? ' done' : '')}>
       <button class="check big" onClick=${mo.wDone ? undoWorkout : doWorkout} aria-label=${mo.wDone ? '筋トレを未完了に戻す' : '筋トレをやった'}><i>✓</i></button>
       <div class="grow"><span class="ttl">筋トレ ${mo.wMin}分<small class="fine"> ${mo.wDone ? 'やりました(押すと戻せます)' : `パターン${mo.shownI + 1}/${WORKOUTS.length}`}</small></span>
         <span class="mmenu">${wRows.join(' ／ ')}</span>
@@ -253,29 +267,30 @@ export function Morning({ s, h, t, toast, model: mo }) {
       ${!mo.wDone && html`<${SkipBtn} onSkip=${(w) => skip('workout', w)} />`}
     </div>`}
 
-    ${mo.chores.filter((c) => mo.visible.has(c.key)).map((c) => html`<${Check} key=${c.key} done=${c.done} label=${c.title} badge=${`${c.min}分`} tone="min" onClick=${() => toggleChore(c.id)}>
+    ${mo.chores.filter((c) => !c.done && mo.visible.has(c.key)).map((c) => html`<${Check} key=${c.key} done=${c.done} label=${c.title} badge=${`${c.min}分`} tone="min" onClick=${() => toggleChore(c.id)}>
       ${!c.done && html`<${SkipBtn} onSkip=${(w) => skip(c.key, w)} />`}<//>`)}
 
-    ${mo.laundry && mo.visible.has('laundry') && html`<${Check} done=${mo.laundry.done} label="洗濯" badge=${mo.laundry.done ? '' : mo.laundry.late > 0 ? `${mo.laundry.late}日過ぎ` : '今日〜明日が目安'} tone=${mo.laundry.late > 0 ? 'late' : ''}
+    ${mo.laundry && !mo.laundry.done && mo.visible.has('laundry') && html`<${Check} done=${mo.laundry.done} label="洗濯" badge=${mo.laundry.done ? '' : mo.laundry.late > 0 ? `${mo.laundry.late}日過ぎ` : '今日〜明日が目安'} tone=${mo.laundry.late > 0 ? 'late' : ''}
       sub=${mo.laundry.done ? 'やりました。あしたは取り込み' : rainy ? '雨なので部屋干し' : ''}
       onClick=${() => mo.laundry.task && doneTask(mo.laundry.task, 'laundry')}>
       ${!mo.laundry.done && html`<button class=${'mini-btn rain' + (rainy ? ' on' : '')} onClick=${() => run(upd({ rain: rainy ? '' : tm }))} aria-label="雨の日(部屋干し)">${rainy ? '雨' : '雨?'}</button>`}
       ${!mo.laundry.done && html`<${SkipBtn} onSkip=${(w) => skip('laundry', w, mo.laundry.task)} />`}<//>`}
-    ${mo.fold && mo.visible.has('fold') && html`<${Check} done=${mo.fold.done} label="洗濯物の取り込み" sub="きのう洗濯したので" onClick=${toggleFold}>${!mo.fold.done && html`<${SkipBtn} onSkip=${(w) => skip('fold', w)} />`}<//>`}
+    ${mo.fold && !mo.fold.done && mo.visible.has('fold') && html`<${Check} done=${mo.fold.done} label="洗濯物の取り込み" sub="きのう洗濯したので" onClick=${toggleFold}>${!mo.fold.done && html`<${SkipBtn} onSkip=${(w) => skip('fold', w)} />`}<//>`}
 
-    ${mo.cleans.filter((c) => mo.visible.has(c.key)).map((c) => html`<${Check} key=${c.key} done=${c.done} label=${c.task.title} badge=${c.done ? '' : c.late > 0 ? `${c.late}日過ぎ` : '今日'} tone=${c.late > 0 ? 'late' : ''}
+    ${mo.cleans.filter((c) => !c.done && mo.visible.has(c.key)).map((c) => html`<${Check} key=${c.key} done=${c.done} label=${c.task.title} badge=${c.done ? '' : c.late > 0 ? `${c.late}日過ぎ` : '今日'} tone=${c.late > 0 ? 'late' : ''}
       onClick=${() => doneTask(c.task, c.key)}>${!c.done && html`<${SkipBtn} onSkip=${(w) => skip(c.key, w, c.task)} />`}<//>`)}
     ${!mo.lite && mo.deferred.length > 0 && html`<div class="mdefer fine">ほかに掃除 ${mo.deferred.length}件(${mo.deferred.slice(0, 3).map((x) => x.title).join('・')}${mo.deferred.length > 3 ? '…' : ''})は今日の朝に入りきらないので、あとまわし。
       <button class="mini-btn" onClick=${() => pushTomorrow(mo.deferred)}>明日へ回す</button><button class="mini-btn" onClick=${() => upd({ pull: { day: tm, ids: [...((getPrefs().morning?.pull?.day === tm && getPrefs().morning.pull.ids) || []), mo.deferred[0].id] } })}>もう1件やる</button></div>`}
 
     ${!mo.lite && mo.junk.cands.length > 0 && html`<div class="mjunk">
       <p class="mhead"><b>1捨て</b><small class="fine"> 1つ選ぶと1件${mo.junk.done ? '(済み)' : ''}・これまで${mo.junk.total}個</small></p>
-      ${mo.junk.cands.map((c) => html`<${Check} key=${c.x.id} done=${c.x.status === '完了'} label=${c.name} badge=${c.kind} sub=${c.note} onClick=${() => doneTask(c.x, 'j' + c.x.id)} />`)}
+      ${mo.junk.cands.filter((c) => c.x.status !== '完了').map((c) => html`<${Check} key=${c.x.id} done=${c.x.status === '完了'} label=${c.name} badge=${c.kind} sub=${c.note} onClick=${() => doneTask(c.x, 'j' + c.x.id)} />`)}
       ${!mo.sk('junk') && !mo.junk.done && html`<${SkipBtn} onSkip=${(w) => skip('junk', w)} />`}
     </div>`}
     ${!mo.lite && html`<div class="mjunk"><${JunkAdd} onAdd=${addJunk} /></div>`}
-    ${!mo.lite && mo.extras.filter((x) => mo.visible.has('x:' + x.id)).map((x) => html`<${Check} key=${x.id} done=${x.status === '完了'} label=${x.title} sub=${x.notes ? x.notes.split('\n')[0] : ''} onClick=${() => doneTask(x, 'x' + x.id)} />`)}
+    ${!mo.lite && mo.extras.filter((x) => x.status !== '完了' && mo.visible.has('x:' + x.id)).map((x) => html`<${Check} key=${x.id} done=${x.status === '完了'} label=${x.title} sub=${x.notes ? x.notes.split('\n')[0] : ''} onClick=${() => doneTask(x, 'x' + x.id)} />`)}
 
+    ${doneBar}
     ${skippedRows.length > 0 && html`<p class="fine mnote">今日はやらない: ${skippedRows.map(([k, w]) => html`<span key=${k}>${sname(k)}${w !== '-' ? `(${w})` : ''} <button class="mini-btn" onClick=${() => unskip(k)}>戻す</button> </span>`)}</p>`}
     ${!hasAny && html`<p class="empty mini">今日の朝の分はありません。</p>`}
 

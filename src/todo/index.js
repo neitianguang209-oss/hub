@@ -12,6 +12,7 @@ import * as health from '../health/store.js';
 import { Jobs, JobSheet } from './jobs.js';
 import { morningDay } from './morning.js';
 import { Today, todayCount } from './today.js';
+import { Timeline, dueNote } from './upcoming.js';
 import { LIST_SHORT, addLists, setCustomLists, parseText, parseLine, dueChoices } from './quick.js';
 import { nextAfter, everyJa, laterJa, lastDoneMap, dirt, dirtLevel, DIRT_JA, areaOf, AREA_ORDER } from './clean.js';
 
@@ -88,8 +89,8 @@ function DueTag({ due, t, prefix = '' }) {
 }
 
 // 1行。丸で完了・題で詳しく。右は「明日へ」(期限切れ・今日)・「今日」(いつかやる)・「コピー」(作る・直す)。消すのは開いた中(買い物だけ行に)
-const shortDue = (due, t) => { const n = daysBetween(t, due); return n < 0 ? `${-n}日過ぎ` : n === 0 ? '今日' : n === 1 ? '明日' : dateShort(due).replace(/（.）/, ''); };
-function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, showList, toast }) {
+const shortDue = (due, t) => { const n = daysBetween(t, due); return n < 0 ? `${-n}日過ぎ` : n === 0 ? '今日' : n === 1 ? '明日' : dateShort(due).replace('（', '(').replace('）', ')'); };
+function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, showList, toast, note }) {
   const done = x.status === '完了';
   const lc = LIST_COLOR[x.list];
   const copy = async () => { toast({ text: (await copyText(copyBody(x))) ? 'コピーしました。Claude に貼れます' : 'コピーできませんでした' }); };
@@ -97,11 +98,11 @@ function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, showList, toa
   return html`<div class=${'todo one' + (done ? ' done' : '') + (x.unsent ? ' unsent' : '')} style=${{ '--lc': lc }}>
     <button class="check" onClick=${() => onToggle(x)} aria-label=${done ? `「${x.title}」を未完了に戻す` : `「${x.title}」を${isShop(x.list) ? '買った' : '完了'}にする`}><i>✓</i></button>
     <button class="todo-body" onClick=${() => onOpen(x.id)}>
-      <span class="ttl">${x.title}</span>
+      <span class="ttl">${x.title}${note && html`<small class="when">${note}</small>`}</span>
       ${showList && html`<span class="tag c" style=${{ '--c': lc }}>${SHORT[x.list] || x.list}</span>`}
       ${!done && x.status !== '未着手' && html`<span class="tag tc">${x.status}</span>`}
       ${x.unsent && html`<span class="tag c" style=${{ '--c': 'var(--d-tmr)' }}>未送信</span>`}
-      ${!done && x.due && html`<span class=${'tag c due ' + dueClass(x.due, t)}>${shortDue(x.due, t)}</span>`}
+      ${!done && x.due && note == null && html`<span class=${'tag c due ' + dueClass(x.due, t)}>${shortDue(x.due, t)}</span>`}
       ${done && x.completed_jst && html`<span class="fine">${x.completed_jst.slice(5, 10).replace('-', '/')}</span>`}
     </button>
     ${canSnooze && html`<button class="rowact snooze" onClick=${() => onSnooze(x)} aria-label=${`「${x.title}」を明日に回す`}>明日へ</button>`}
@@ -182,14 +183,18 @@ function Edit({ x, onClose, toast, t, onDone, onRemove }) {
   <//>`;
 }
 
-// 期限で分けて、色つきの見出しで並べる
+// 期限切れ・今日 → この先は日ごと・月ごと(これから) → いつかやる
 function Grouped({ items, t, rowProps, emptyText, scope }) {
   const by = new Map(DUE_GROUPS.map(([k]) => [k, []]));
   items.forEach((x) => by.get(dueClass(x.due, t)).push(x));
   const groups = DUE_GROUPS.filter(([k]) => by.get(k).length);
   if (!groups.length) return html`<p class="empty">${emptyText}</p>`;
-  return groups.map(([k, l]) => html`<${Group} key=${`${scope}:${k}`} id=${`due20:${scope}:${k}`} label=${k ? l : 'いつかやる(期限なし)'} count=${by.get(k).length} color=${DUE_COLOR[k]} open=${!!k}>
-    <div class="list">${by.get(k).map((x) => html`<${Row} key=${x.id} x=${x} t=${t} ...${rowProps} />`)}</div><//>`);
+  const one = ([k, l]) => html`<${Group} key=${`${scope}:${k}`} id=${`due20:${scope}:${k}`} label=${k ? l : 'いつかやる(期限なし)'} count=${by.get(k).length} color=${DUE_COLOR[k]} open=${!!k}>
+    <div class="list">${by.get(k).map((x) => html`<${Row} key=${x.id} x=${x} t=${t} ...${rowProps} />`)}</div><//>`;
+  return html`${groups.filter(([k]) => k === 'late' || k === 'today').map(one)}
+    <${Timeline} entries=${items.filter((x) => x.due && x.due > t).map((x) => ({ key: x.id, due: x.due, x }))} t=${t} scope=${scope}
+      render=${(e, month) => html`<${Row} key=${e.key} x=${e.x} ...${rowProps} note=${month ? dueNote(e.due, t) : ''} />`} />
+    ${groups.filter(([k]) => !k).map(one)}`;
 }
 
 // 足す(1件でも、改行でまとめてでも)。結果を一言で知らせる
@@ -253,10 +258,10 @@ function Adder({ list, t, who, toast, lists, tasks, onMany, noChips }) {
 }
 
 // まとめて足す画面(右下の＋)。1行＝1件
-function QuickAdd({ t, def, tasks, toast, onClose, seed = '' }) {
+function QuickAdd({ t, def, tasks, toast, onClose, seed = '', seedDue = null }) {
   const [text, setText] = useState(seed);
   const [force, setForce] = useState('');
-  const [due, setDue] = useState(null);
+  const [due, setDue] = useState(seedDue);
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   useEffect(() => { setTimeout(() => ref.current?.focus(), 60); }, []);
@@ -481,6 +486,7 @@ export function TodoTab({ section = 'today', page = '' }) {
   const [openId, setOpenId] = useState(null);
   const [jobId, setJobId] = useState(null);
   const [quick, setQuick] = useState(null); // null か 最初の文字
+  const [quickDue, setQuickDue] = useState(null); // 「この日までのことを足す」から開いたときの期限
   const [finding, setFinding] = useState(false);
   const [toast, toastView] = useToast();
   useEffect(() => { if (section === 'list') lsSet('hub:todo:list', view); }, [view]);
@@ -545,7 +551,7 @@ export function TodoTab({ section = 'today', page = '' }) {
       style=${{ '--sc': c || LIST_COLOR[id] }} onClick=${() => setView(id)}>${l}${count(id) > 0 && html`<span class=${'n num' + (hot(id) && view !== id ? ' hot' : '')}>${count(id)}</span>`}</button>`)}
       <button class="sort" onClick=${() => setSetOpen(true)} aria-label="タブを足す・しまう・並べ替える">＋ 編集</button></div>`}
 
-    ${view === 'today' && html`<${Today} s=${s} h=${h} t=${t} real=${real} Row=${Row} rowProps=${rowProps} go=${setView} toast=${toast} onJob=${setJobId} store=${store} />`}
+    ${view === 'today' && html`<${Today} s=${s} h=${h} t=${t} real=${real} Row=${Row} rowProps=${rowProps} go=${setView} toast=${toast} onJob=${setJobId} store=${store} onAdd=${(d) => { setQuickDue(d); setQuick(''); }} />`}
     ${view === '買い物' && html`<${Shopping} s=${s} t=${t} rowProps=${rowProps} toast=${toast} onMany=${(x) => setQuick(x)} />`}
     ${view === '掃除' && html`<${Cleaning} s=${s} t=${t} rowProps=${rowProps} toast=${toast} onMany=${(x) => setQuick(x)} />`}
     ${view === '就活' && html`<${Jobs} jobs=${s.jobs} events=${s.events} t=${real} loading=${s.loading} toast=${toast} />`}
@@ -559,7 +565,7 @@ export function TodoTab({ section = 'today', page = '' }) {
     ${view !== '就活' && html`<button class="fab" onClick=${() => setQuick('')} aria-label="すばやく足す"><${Icon} name="plus" size=${26} /></button>`}
     ${editing && html`<${Edit} key=${editing.id} x=${editing} t=${t} onClose=${() => setOpenId(null)} toast=${toast} onDone=${toggle} onRemove=${remove} />`}
     ${job && html`<${JobSheet} key=${job.id} j=${job} t=${real} toast=${toast} onClose=${() => setJobId(null)} />`}
-    ${quick != null && html`<${QuickAdd} t=${t} def=${defList} tasks=${s.tasks} seed=${quick} toast=${toast} onClose=${() => setQuick(null)} />`}
+    ${quick != null && html`<${QuickAdd} t=${t} def=${defList} tasks=${s.tasks} seed=${quick} seedDue=${quickDue} toast=${toast} onClose=${() => { setQuick(null); setQuickDue(null); }} />`}
     ${finding && html`<${Search} s=${s} t=${t} rowProps=${{ ...rowProps, onOpen: (id) => { setFinding(false); setOpenId(id); } }} onClose=${() => setFinding(false)} />`}
     ${setOpen && html`<${ListSettings} prefs=${prefs} tasks=${s.tasks} onClose=${() => setSetOpen(false)} toast=${toast} />`}
     ${toastView}

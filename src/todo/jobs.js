@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { html, daysBetween, dateShort, Sheet, dueClass, findUrls, findIds, LinkList, copyText, lsGet, lsSet, Group, DUE_GROUPS, DUE_COLOR } from '../core.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
+import { Timeline, dueNote } from './upcoming.js';
 
 export const jobWhen = (j, t) => {
   if (!j.due) return '期限なし';
@@ -21,7 +22,7 @@ export async function jobDoneWithUndo(j, toast) {
 }
 
 // 1行: 丸で済み・題で詳しく・右で マイページを開く/IDコピー(きょうの画面でも同じ行を使う)
-export function JobRow({ j, t, toast, onOpen, compact }) {
+export function JobRow({ j, t, toast, onOpen, compact, note }) {
   const [busy, setBusy] = useState(false);
   const url = j.url || findUrls(j.notes)[0];
   const id = j.mypage_id || findIds(j.notes)[0];
@@ -30,14 +31,14 @@ export function JobRow({ j, t, toast, onOpen, compact }) {
     const n = j.due ? daysBetween(t, j.due) : null;
     return html`<div class="todo one" style=${{ '--lc': 'var(--l-job)' }}>
       <button class="check" disabled=${busy} onClick=${done} aria-label=${`「${j.title}」を済みにする`}><i>✓</i></button>
-      <button class="todo-body" onClick=${() => onOpen(j.id)}><span class="ttl">${j.title}</span><span class="tag c" style=${{ '--c': 'var(--l-job)' }}>就活</span>
-        ${j.due && html`<span class=${'tag c due ' + dueClass(j.due, t)}>${n < 0 ? `${-n}日過ぎ` : n === 0 ? (j.time || '今日') : n === 1 ? '明日' : dateShort(j.due).replace(/（.）/, '')}</span>`}</button>
+      <button class="todo-body" onClick=${() => onOpen(j.id)}><span class="ttl">${j.title}${note && html`<small class="when">${note}</small>`}</span><span class="tag c" style=${{ '--c': 'var(--l-job)' }}>就活</span>
+        ${j.due && note == null && html`<span class=${'tag c due ' + dueClass(j.due, t)}>${n < 0 ? `${-n}日過ぎ` : n === 0 ? (j.time || '今日') : n === 1 ? '明日' : dateShort(j.due).replace(/（.）/, '')}</span>`}</button>
     </div>`;
   }
   return html`<div class="todo" style=${{ '--lc': 'var(--l-job)' }}>
     <button class="check" disabled=${busy} onClick=${done} aria-label=${`「${j.title}」を済みにする`}><i>✓</i></button>
     <button class="todo-body" onClick=${() => onOpen(j.id)}><span class="ttl">${j.title}</span>
-      <span class="tags"><span class=${'tag c due ' + dueClass(j.due, t)}>${jobWhen(j, t)}</span></span></button>
+      <span class="tags">${note == null ? html`<span class=${'tag c due ' + dueClass(j.due, t)}>${jobWhen(j, t)}</span>` : note && html`<small class="when">${note}</small>`}</span></button>
     ${(url || id) && html`<div class="side">
       ${url && html`<a class="copybtn" style=${{ color: 'var(--l-job)' }} href=${url} target="_blank" rel="noopener noreferrer" aria-label=${`「${j.title}」のマイページを開く`}><${Icon} name="right" size=${20} />開く</a>`}
       ${id && html`<button class="copybtn" style=${{ color: 'var(--l-job)' }} onClick=${async () => toast({ text: (await copyText(id)) ? `IDをコピーしました：${id}` : 'コピーできませんでした' })} aria-label=${`「${j.title}」のIDをコピー`}><${Icon} name="copy" size=${20} />ID</button>`}
@@ -86,7 +87,7 @@ function PastRow({ j, t, toast, onOpen }) {
   </div>`;
 }
 
-function EventRow({ e, t, onOpen }) {
+export function EventRow({ e, t, onOpen }) {
   return html`<button class="eventrow" onClick=${() => onOpen(e.id)}>
     <b class="num">${dateShort(e.day).replace(/（.）/, '')}<small>${e.time === '00:00' ? '' : e.time}</small></b>
     <span class="ttl">${e.company}　${e.title}</span><span class="tag">予定</span></button>`;
@@ -97,16 +98,19 @@ function JobGroups({ jobs, events, t, mode, row, eventRow }) {
     const m = new Map();
     [...jobs].sort(byDue).forEach((j) => { const c = companyOf(j); if (!m.has(c)) m.set(c, []); m.get(c).push(j); });
     return [...m].map(([c, js]) => html`<${Group} key=${'job:c:' + c} id=${'job:c:' + c} label=${c} count=${js.length} open=${false}
-      color=${js[0].due ? DUE_COLOR[dueClass(js[0].due, t)] : 'var(--ink3)'} note=${jobWhen(js[0], t)}><div class="list">${js.map(row)}</div><//>`);
+      color=${js[0].due ? DUE_COLOR[dueClass(js[0].due, t)] : 'var(--ink3)'} note=${jobWhen(js[0], t)}><div class="list">${js.map((j) => row(j))}</div><//>`);
   }
   // 締切と予定(面接・説明会)を日付順に
   const all = [...jobs.map((j) => ({ due: j.due, at: j.time || '99', j })), ...events.map((e) => ({ due: e.day, at: e.time, e }))]
     .sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.at.localeCompare(b.at));
-  return DUE_GROUPS.map(([k, l]) => {
+  const group = ([k, l]) => {
     const xs = all.filter((x) => dueClass(x.due, t) === k);
     return xs.length > 0 && html`<${Group} key=${'job:d:' + k} id=${'job:d:' + k} label=${l} count=${xs.length} color=${DUE_COLOR[k]}>
       <div class="list">${xs.map((x) => (x.j ? row(x.j) : eventRow(x.e)))}</div><//>`;
-  });
+  };
+  const pick = (k) => group(DUE_GROUPS.find(([x]) => x === k));
+  return html`${pick('today')}<${Timeline} entries=${all.filter((x) => x.due && x.due > t).map((x) => ({ ...x, key: x.j ? x.j.id : 'e' + x.e.id }))} t=${t} scope="job"
+    render=${(x, month) => (x.j ? row(x.j, month ? dueNote(x.due, t, x.j.time && `${x.j.time}まで`) : x.j.time ? `${x.j.time}まで` : '') : eventRow(x.e))} />${pick('')}`;
 }
 
 export function Jobs({ jobs, events = [], t, loading, toast }) {
@@ -132,7 +136,7 @@ export function Jobs({ jobs, events = [], t, loading, toast }) {
     try { await store.jobAdd(f); toast({ text: '締切を足しました（就活アプリにも入ります）' }); setF({ company: '', title: 'ES提出', due: '', time: '' }); setAdding(false); } catch (err) { setMsg(err.message); }
     setBusy(null);
   };
-  const row = (j) => html`<${JobRow} key=${j.id} j=${j} t=${t} toast=${toast} onOpen=${setOpenId} />`;
+  const row = (j, note) => html`<${JobRow} key=${j.id} j=${j} note=${note} t=${t} toast=${toast} onOpen=${setOpenId} />`;
   const eventRow = (e) => html`<${EventRow} key=${e.id} e=${e} t=${t} onOpen=${setEventId} />`;
 
   return html`<div>

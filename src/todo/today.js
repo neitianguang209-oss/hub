@@ -1,10 +1,11 @@
 // 「きょう」(v20): 予定 → 今日やること(To Do と就活をまとめて急ぎ順) → 朝のこと(小さなマス) の順で、1画面目に収める
 import React, { useState } from 'react';
-import { html, daysBetween, Fold, addDays } from '../core.js';
+import { html, daysBetween, addDays } from '../core.js';
 import { usePrefs } from '../prefs.js';
 import * as health from '../health/store.js';
 import { Morning, MorningReview, buildModel, isRest } from './morning.js';
-import { JobRow } from './jobs.js';
+import { JobRow, EventRow } from './jobs.js';
+import { Upcoming, dueNote } from './upcoming.js';
 
 const isOpen = (x) => x.status !== '完了' && x.status !== '取り消し';
 const offToday = (l) => ['食材', '日用品', '本', '欲しいもの', '朝', '掃除'].includes(l);
@@ -46,7 +47,7 @@ function Schedule({ events, prefs, real, go }) {
 }
 
 const LIMIT = 5;
-export function Today({ s, h, t, real, Row, rowProps, go, toast, onJob, store }) {
+export function Today({ s, h, t, real, Row, rowProps, go, toast, onJob, store, onAdd }) {
   const prefs = usePrefs();
   const mo = buildModel(s, h, prefs, t);
   const { todos, jobsNow, jobsOld } = todayItems(s, t, real);
@@ -61,8 +62,10 @@ export function Today({ s, h, t, real, Row, rowProps, go, toast, onJob, store })
     toast({ text: `${late.length}件を明日に回しました` });
   };
   const open = s.tasks.filter(isOpen);
-  const soon = open.filter((x) => x.due && x.due > t && daysBetween(t, x.due) <= 6 && !offToday(x.list));
-  const jobsSoon = s.jobs.filter((j) => j.due && j.due > real && daysBetween(real, j.due) <= 6);
+  // これから: To Do・就活の締切・就活の予定(面接など)を全部まぜて日付順に
+  const coming = [...open.filter((x) => x.due && x.due > t && !offToday(x.list)).map((x) => ({ key: x.id, due: x.due, x })),
+    ...s.jobs.filter((j) => j.due && j.due > real).map((j) => ({ key: j.id, due: j.due, at: j.time, job: j })),
+    ...(s.events || []).filter((e) => e.day > real).map((e) => ({ key: 'e' + e.id, due: e.day, at: e.time, ev: e }))];
   const shop = open.filter((x) => x.list === '食材' || x.list === '日用品').length;
   // つづけて何日: 休む日はとばして数える
   const m = prefs.morning || {};
@@ -87,12 +90,10 @@ export function Today({ s, h, t, real, Row, rowProps, go, toast, onJob, store })
 
     <${Morning} s=${s} h=${h} t=${t} toast=${toast} model=${mo} />
 
-    <${Fold} id="today-soon-v20" open=${false} title="これから1週間" count=${soon.length + jobsSoon.length}>
-      ${soon.length + jobsSoon.length === 0 && html`<p class="empty mini">1週間以内の期限はありません。</p>`}
-      <div class="list">${[...jobsSoon.map((j) => ({ key: j.id, due: j.due, job: j })), ...soon.map((x) => ({ key: x.id, due: x.due, x }))].sort((a, b) => a.due.localeCompare(b.due)).map((it) => it.job
-        ? html`<${JobRow} key=${it.key} j=${it.job} t=${real} toast=${toast} onOpen=${onJob} compact=${true} />`
-        : html`<${Row} key=${it.key} x=${it.x} ...${rowProps} />`)}</div>
-    <//>
+    <${Upcoming} entries=${coming} t=${real} from=${addDays(t, 1)} onAdd=${onAdd} render=${(it, month) => (it.job
+      ? html`<${JobRow} key=${it.key} j=${it.job} t=${real} toast=${toast} onOpen=${onJob} compact=${true} note=${month ? dueNote(it.due, real, it.job.time) : it.job.time ? `${it.job.time}まで` : ''} />`
+      : it.ev ? html`<${EventRow} key=${it.key} e=${it.ev} t=${real} onOpen=${() => go('就活')} />`
+        : html`<${Row} key=${it.key} x=${it.x} ...${rowProps} note=${month ? dueNote(it.due, real) : ''} />`)} />
     <button class="linkbar" onClick=${() => go('買い物')}><span>買うもの</span><span>${shop}件 ›</span></button>
     <a class="linkbar" href="#/health"><span>健康</span><span>${streak > 1 ? `${streak}日つづき ・ ` : ''}${wk.steps == null ? '' : `平均${Math.round(wk.steps).toLocaleString()}歩 `}›</span></a>
     <${MorningReview} s=${s} h=${h} t=${t} />
