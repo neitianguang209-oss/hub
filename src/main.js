@@ -107,7 +107,7 @@ function Settings({ onKey }) {
     <section class="card"><h3><span class="dot"></span>ほかの画面・アプリ</h3>
       ${ALL_TABS.slice(1).map((t) => html`<a class="mini" key=${t.id} href=${t.href || '#/' + t.id}><span class="grow ttl">${t.label}</span></a>`)}
       <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a>
-      <a class="mini" href="../mirumono/"><span class="grow ttl">みるもの(映画・ドラマ・アニメ)</span></a>
+      <a class="mini" href="../futajimaku/"><span class="grow ttl">ふたじまく(映画・ドラマ・アニメ)</span></a>
       <a class="mini" href="#/health"><span class="grow ttl">健康</span></a></section>
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
     ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}

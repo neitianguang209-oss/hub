@@ -2,7 +2,7 @@
 import React from 'react';
 import { html } from './core.js';
 
-const TO = { study: ['勉強', 'まなび', '../manabi/'], entame: ['エンタメ', 'みるもの', '../mirumono/'] };
+const TO = { study: ['勉強', 'まなび', '../manabi/'], entame: ['エンタメ', 'ふたじまく', '../futajimaku/'] };
 
 export function Moved({ what }) {
   const [from, name, url] = TO[what] || TO.study;

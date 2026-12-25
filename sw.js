@@ -1,6 +1,6 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v27';
+const CACHE_NAME = 'hub-v28';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
@@ -66,7 +66,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const to = event.notification.data?.url || './';
   // エンタメの通知は別アプリ「みるもの」を開く
-  if (to.includes('#/entame')) { event.waitUntil(self.clients.openWindow(new URL('../mirumono/#/works', self.registration.scope).toString())); return; }
+  if (to.includes('#/entame')) { event.waitUntil(self.clients.openWindow(new URL('../futajimaku/#/works', self.registration.scope).toString())); return; }
   const url = new URL(to, self.registration.scope).toString();
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const c = list.find((x) => x.url.startsWith(self.registration.scope));
