@@ -1,7 +1,6 @@
 // 進捗管理(旧ハブ)全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
 import React from 'react';
 import htm from 'htm';
-import { useGrow } from './motion.js';
 
 export const html = htm.bind(React.createElement);
 
@@ -95,16 +94,13 @@ export function dueClass(due, t) {
   const n = daysBetween(t, due);
   return n < 0 ? 'late' : n === 0 ? 'today' : n === 1 ? 'tmr' : n <= 6 ? 'week' : 'later';
 }
-export function dueLabel(due, t) {
+// 期限の見せ方: 塗った札は期限切れだけ。今日はオレンジの文字、先の日付はふつうの文字
+export function DueText({ due, t, text }) {
+  if (!due) return null;
   const n = daysBetween(t, due);
-  if (n < 0) return `${-n}日過ぎ`;
-  if (n === 0) return '今日';
-  if (n === 1) return '明日';
-  if (n <= 6) return `${dateShort(due)}・あと${n}日`;
-  return dateShort(due);
+  return n < 0 ? html`<span class="bad num">${-n}日過ぎ</span>` : html`<span class=${(n === 0 ? 'td' : 'm') + ' num'}>${text || (n === 0 ? '今日' : n === 1 ? '明日' : dateShort(due))}</span>`;
 }
 export const DUE_GROUPS = [['late', '期限切れ'], ['today', '今日'], ['tmr', '明日'], ['week', '今週'], ['later', 'それ以降'], ['', '期限なし']];
-export const DUE_COLOR = { late: 'var(--d-late)', today: 'var(--d-today)', tmr: 'var(--d-tmr)', week: 'var(--d-week)', later: 'var(--d-later)', '': 'var(--ink3)' };
 
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* 古い端末 */ }
@@ -116,20 +112,6 @@ export async function copyText(text) {
   ta.remove();
   return ok;
 }
-
-// 進み具合のリング
-export function Ring({ n, d, label, size = 64, color = 'var(--tc)' }) {
-  const r = (size - 8) / 2, c = 2 * Math.PI * r, p = d ? Math.min(1, n / d) : 0;
-  const ref = React.useRef(null);
-  useGrow(ref, 'circle + circle', () => [{ strokeDasharray: `0 ${c}` }, { strokeDasharray: `${c * p} ${c}` }]);
-  return html`<div class="ring" ref=${ref}><svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`} aria-label=${`${label} ${n}/${d}`}>
-    <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke="var(--bg2)" stroke-width="7" />
-    <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke=${color} stroke-width="7" stroke-linecap="round"
-      stroke-dasharray=${`${c * p} ${c}`} transform=${`rotate(-90 ${size / 2} ${size / 2})`} />
-    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="var(--ink)">${n}<tspan font-size="9" fill="var(--ink3)">/${d}</tspan></text>
-  </svg><span class="lbl">${label}</span></div>`;
-}
-export const Bar = ({ n, d, color }) => html`<span class="bar" style=${color ? { '--c': color } : null}><i style=${{ width: (d ? Math.min(100, (n / d) * 100) : 0) + '%' }}></i></span>`;
 
 // 週の始まり(月曜)
 export const weekStart = (s) => {

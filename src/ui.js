@@ -1,6 +1,6 @@
-// 画面の部品(v22): モーダル・パンくず・ラジオ・プルダウン・開け閉め(アコーディオン)・横送りカード(カルーセル)・空/読み込み中/エラー
+// 画面の部品(v22、v23 で「窓の上に窓を重ねない」に直した): モーダル・パンくず・ラジオ・プルダウン・開け閉め(アコーディオン)・横送りカード(カルーセル)・空/読み込み中/エラー
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { html, lsJson, lsSet, dateShort } from './core.js';
+import { html, lsJson, lsSet } from './core.js';
 import { Icon } from './icons.js';
 import { go, calm, MS, useGrow, useCount, growX } from './motion.js';
 import { useLayer, closeLayers } from './nav.js';
@@ -23,9 +23,10 @@ export function Crumbs({ items, here }) {
 
 /* ---- モーダル: 閉じるボタン・背景・戻る(Esc)の3通りで閉じる ----
    kind = sheet(下から) / zoom(押した行がそのまま広がる・Dolly In) / right(右から。メニュー)
+   enter・exit を false にすると動かさずに出し入れする(同じ窓の中身が切り替わったように見せる)。tall = 中身の量で高さを変えない
    onWillClose は閉じ始めにすぐ呼ぶ(保存用)。onClose は消えたあと */
 let locks = 0;
-export function Modal({ title, crumbs, kind = 'sheet', origin, onClose, onWillClose, children, foot }) {
+export function Modal({ title, crumbs, kind = 'sheet', origin, enter = true, exit = true, tall, onClose, onWillClose, children, foot }) {
   const box = useRef(null), bg = useRef(null), shutting = useRef(false);
   const [live, setLive] = useState(true);
   const cb = useRef({});
@@ -47,14 +48,17 @@ export function Modal({ title, crumbs, kind = 'sheet', origin, onClose, onWillCl
     setLive(false);
     cb.current.onWillClose?.();
     if (bg.current) bg.current.style.pointerEvents = 'none'; // 閉じている途中でも下を押せる
+    if (!exit) { cb.current.onClose?.(); return; }
     go(bg.current, [{ backgroundColor: 'rgba(40,20,30,.4)' }, { backgroundColor: 'rgba(40,20,30,0)' }], 160, { fill: 'forwards' });
     await go(box.current, frames().reverse(), kind === 'zoom' ? 200 : 160, { fill: 'forwards' });
     cb.current.onClose?.();
   }, []);
   useLayer(live, shut);
   useLayoutEffect(() => {
-    go(box.current, frames(), kind === 'zoom' ? MS.dolly : MS.pan);
-    go(bg.current, [{ backgroundColor: 'rgba(40,20,30,0)' }, { backgroundColor: 'rgba(40,20,30,.4)' }], 160);
+    if (enter) {
+      go(box.current, frames(), kind === 'zoom' ? MS.dolly : MS.pan);
+      go(bg.current, [{ backgroundColor: 'rgba(40,20,30,0)' }, { backgroundColor: 'rgba(40,20,30,.4)' }], 160);
+    }
     const back = document.activeElement;
     locks += 1; document.body.classList.add('noscroll');
     if (!box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true });
@@ -68,9 +72,9 @@ export function Modal({ title, crumbs, kind = 'sheet', origin, onClose, onWillCl
     const a = document.activeElement;
     if (e.shiftKey && (a === xs[0] || a === box.current)) { e.preventDefault(); xs[xs.length - 1].focus(); } else if (!e.shiftKey && a === xs[xs.length - 1]) { e.preventDefault(); xs[0].focus(); }
   };
-  const name = typeof title === 'string' ? title : 'くわしく';
+  const name = typeof title === 'string' ? title : '詳細';
   return html`<div class=${'sheet-bg k-' + kind} ref=${bg} onClick=${(e) => { if (e.target === e.currentTarget) shut(); }}>
-    <div class=${'sheet k-' + kind} role="dialog" aria-modal="true" aria-label=${name} tabindex="-1" ref=${box} onKeyDown=${trap}>
+    <div class=${'sheet k-' + kind + (tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label=${name} tabindex="-1" ref=${box} onKeyDown=${trap}>
       <div class="sheet-h">${crumbs ? html`<${Crumbs} items=${crumbs} here=${title} />` : html`<h2>${title}</h2>`}<button type="button" class="x" onClick=${shut}>閉じる</button></div>
       <div class="sheet-body">${typeof children === 'function' ? children(shut) : children}</div>
       ${foot && html`<div class="sheet-f">${typeof foot === 'function' ? foot(shut) : foot}</div>`}
@@ -78,6 +82,31 @@ export function Modal({ title, crumbs, kind = 'sheet', origin, onClose, onWillCl
   </div>`;
 }
 export const Sheet = Modal;
+
+/* ---- 窓の中の確認: 押したボタンの場所が「やめる / 実行」に変わる(窓を重ねない)。戻る・Esc は「やめる」 ---- */
+export function Sure({ text, ok, danger, onOk, onCancel }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.scrollIntoView({ block: 'nearest' }); ref.current.querySelector('button').focus({ preventScroll: true }); }, []);
+  const cancel = () => { ref.current?.closest('.sheet')?.focus({ preventScroll: true }); onCancel(); };
+  useLayer(true, cancel);
+  return html`<div class="sure" role="group" aria-label="確認" ref=${ref}><p class="pre">${text}</p>
+    <div class="btnrow"><button type="button" class="btn" onClick=${cancel}>やめる</button><button type="button" class=${'btn ' + (danger ? 'danger' : 'primary')} onClick=${onOk}>${ok}</button></div></div>`;
+}
+// 窓の中で中身を切り替えた画面。戻るで1つ前の中身へ
+export function Pane({ onBack, children }) {
+  const ref = useRef(null);
+  useLayer(true, onBack);
+  useLayoutEffect(() => { ref.current.closest('.sheet-body')?.scrollTo({ top: 0 }); }, []);
+  return html`<div ref=${ref}>${children}</div>`;
+}
+
+/* ---- 行 ---- */
+export const Go = () => html`<span class="go" aria-hidden="true">›</span>`;
+// 行のどこを押しても開く。中のボタン(○・明日へ など)を押したときは、そのボタンだけが動く
+export const rowClick = (fn) => (e) => { if (!e.target.closest('button,a,input,label')) fn(e); };
+// 名前と › だけの行
+export const NavRow = ({ href, onClick, label, sub, late }) => { const inner = html`<span class="grow">${label}</span>${sub && html`<small class="num">${sub}</small>`}<${Go} />`;
+  return href ? html`<a class=${'navrow' + (late ? ' late' : '')} href=${href}>${inner}</a>` : html`<button type="button" class=${'navrow' + (late ? ' late' : '')} onClick=${onClick}>${inner}</button>`; };
 
 /* ---- どこからでも出せるもの(確認・プルダウンの中身・全部終えた瞬間)。App の一番外に1つだけ置く ---- */
 let setHost = null;
@@ -110,15 +139,14 @@ function Party({ onEnd }) {
     const id = setTimeout(onEnd, 1000);
     return () => clearTimeout(id);
   }, []);
-  return html`<div class="party" role="status" aria-label="今日の分がぜんぶ終わりました"><i ref=${bg}></i><b aria-hidden="true">✓</b></div>`;
+  return html`<div class="party" role="status" aria-label="今日の残りはありません"><i ref=${bg}></i><b aria-hidden="true">✓</b></div>`;
 }
 
-/* ---- プルダウン。選択肢が8つ以上なら検索つき。options = [{ v, l, sub, color }]。{ date: true } は日付を選ぶ行 ---- */
+/* ---- プルダウン。選択肢が8つ以上なら検索つき。options = [{ v, l, sub, color }]。画面の上でだけ使い、窓の中では使わない ---- */
 const nrm = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 function Pop({ p, onEnd }) {
   const box = useRef(null);
   const [q, setQ] = useState('');
-  const [picked, setPicked] = useState(p.value || '');
   const [live, setLive] = useState(true);
   const shut = () => { if (!live) return; setLive(false); onEnd(); };
   useLayer(live, shut);
@@ -132,23 +160,19 @@ function Pop({ p, onEnd }) {
     const on = box.current.querySelector('[aria-selected="true"]') || box.current.querySelector('[role=option]');
     on?.focus({ preventScroll: true }); on?.scrollIntoView({ block: 'nearest' });
   }, []);
-  const xs = p.options.filter((o) => o.date || !q || nrm(o.l + (o.sub || '')).includes(nrm(q)));
+  const xs = p.options.filter((o) => !q || nrm(o.l + (o.sub || '')).includes(nrm(q)));
   const key = (e) => {
     const os = [...box.current.querySelectorAll('[role=option]')], i = os.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); os[Math.max(0, Math.min(os.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus(); }
     if (e.key === 'Tab') shut();
   };
   const choose = (v) => { shut(); p.onPick(v); };
-  const isDate = p.options.some((o) => o.date) && picked && !p.options.some((o) => !o.date && o.v === picked);
   return html`<div class="pop-bg" onClick=${(e) => { if (e.target === e.currentTarget) shut(); }}>
     <div class="pop" ref=${box} style=${style} onKeyDown=${key}>
       ${p.options.length >= 8 && html`<label class="pop-q"><${Icon} name="search" size=${17} /><input type="search" value=${q} onChange=${(e) => setQ(e.target.value)} placeholder="名前で探す" aria-label=${`${p.label}を探す`} /></label>`}
-      <div role="listbox" aria-label=${p.label}>${xs.map((o, i) => (o.date
-        ? html`<div class=${'pop-o' + (isDate ? ' on' : '')} key="date"><label class="grow">${isDate ? dateShort(picked) : '日付を選ぶ…'}<input type="date" min=${o.min} max=${o.max} value=${picked} onChange=${(e) => { setPicked(e.target.value); if (e.target.value) p.onPick(e.target.value); }} aria-label=${`${p.label}を日付で選ぶ`} /></label>
-            ${isDate && picked !== p.value && html`<button type="button" class="btn small primary" onClick=${shut}>これにする</button>`}</div>`
-        : html`<button type="button" role="option" aria-selected=${o.v === p.value && !isDate} class=${'pop-o' + (o.v === p.value && !isDate ? ' on' : '')} key=${i + ':' + o.v} onClick=${() => choose(o.v)}>
-            ${o.color && html`<i class="sw" style=${{ background: o.color }}></i>`}<span class="grow">${o.l}</span>${o.sub != null && o.sub !== '' && html`<small>${o.sub}</small>`}</button>`))}
-        ${!xs.some((o) => !o.date) && html`<p class="empty mini">見つかりません。</p>`}</div>
+      <div role="listbox" aria-label=${p.label}>${xs.map((o, i) => html`<button type="button" role="option" aria-selected=${o.v === p.value} class=${'pop-o' + (o.v === p.value ? ' on' : '')} key=${i + ':' + o.v} onClick=${() => choose(o.v)}>
+            ${o.color && html`<i class="sw" style=${{ background: o.color }}></i>`}<span class="grow">${o.l}</span>${o.sub != null && o.sub !== '' && html`<small>${o.sub}</small>`}</button>`)}
+        ${!xs.length && html`<p class="empty mini">見つかりません。</p>`}</div>
     </div></div>`;
 }
 let popN = 0;
@@ -156,8 +180,8 @@ export function openMenu(el, { label, options, value, onPick, min, onEnd }) { op
 export function Pulldown({ label, options, value, onChange, look = 'field', text, min, on }) {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
-  const cur = options.find((o) => !o.date && o.v === value);
-  const show = text || (cur ? cur.l : value && options.some((o) => o.date) ? dateShort(value) : '選ぶ');
+  const cur = options.find((o) => o.v === value);
+  const show = text || (cur ? cur.l : '選ぶ');
   return html`<button type="button" ref=${ref} class=${`pd ${look}` + (on ? ' on' : '')} aria-haspopup="listbox" aria-expanded=${open} aria-label=${`${label}：${typeof show === 'string' ? show : cur?.l || ''}`}
     onClick=${() => { setOpen(true); openMenu(ref.current, { label, options, value, min, onPick: onChange, onEnd: () => setOpen(false) }); }}>
     ${look === 'chip' && html`<small>${label}</small>`}<span class="grow">${show}${look === 'field' && cur?.sub ? html`<small> ${cur.sub}</small>` : ''}</span><i class="chev" aria-hidden="true"></i></button>`;
@@ -176,7 +200,7 @@ export function Radio({ label, options, value, onChange, col, hideLabel }) {
     ref.current.querySelectorAll('[role=radio]')[n]?.focus();
   };
   return html`<div class="radio">${!hideLabel && html`<span class="lbl">${label}</span>`}<div class=${'rg' + (col ? ' col' : '')} role="radiogroup" aria-label=${label} ref=${ref} onKeyDown=${key}>
-    ${options.map(([v, l, sub], i) => html`<button type="button" role="radio" key=${v} aria-checked=${v === value} tabindex=${i === Math.max(0, at) ? 0 : -1} onClick=${() => onChange(v)}><i aria-hidden="true"></i><span>${l}${sub && html`<small>${sub}</small>`}</span></button>`)}</div></div>`;
+    ${options.map(([v, l, sub, color], i) => html`<button type="button" role="radio" key=${v} aria-checked=${v === value} tabindex=${i === Math.max(0, at) ? 0 : -1} onClick=${() => onChange(v)}><i aria-hidden="true"></i>${color && html`<i class="sw" style=${{ background: color }}></i>`}<span>${l}${sub && html`<small>${sub}</small>`}</span></button>`)}</div></div>`;
 }
 
 /* ---- 開け閉め(Tilt): 縦に開くだけ。開け閉めはこの端末に覚える ---- */
@@ -209,7 +233,7 @@ export function Tilt({ open, children, cls = '' }) {
 export function Fold({ id, title, right, count, open: def = true, tc, children }) {
   const [open, toggle] = useFold(id, def);
   return html`<section class=${'card fold' + (open ? ' open' : '')} style=${tc ? { '--tc': tc } : null}>
-    <div class="fold-h"><button type="button" class="fold-t" aria-expanded=${open} onClick=${toggle}><span class="dot"></span><span class="grow">${title}${count != null && html`<small class="num">${count}</small>`}</span><span class="chev" aria-hidden="true"></span></button>${right}</div>
+    <div class="fold-h"><button type="button" class="fold-t" aria-expanded=${open} onClick=${toggle}><span class="grow">${title}${count != null && html`<small class="num">${count}</small>`}</span><span class="chev" aria-hidden="true"></span></button>${right}</div>
     <${Tilt} open=${open} cls="fold-b">${children}<//>
   </section>`;
 }
@@ -250,10 +274,18 @@ export function Carousel({ label, items, index, onIndex, api }) {
 }
 
 /* ---- 空・読み込み中・エラー ---- */
-export const Skeleton = ({ n = 4 }) => html`<div class="list skel" role="status" aria-label="読み込み中">${Array.from({ length: n }, (_, i) => html`<div key=${i}><i></i><span style=${{ width: `${72 - ((i * 17) % 34)}%` }}></span></div>`)}</div>`;
+// 枠は、表示したあとの行と同じ形・高さにする。h = 行の高さ、two = 2行目あり、head = まとまりの見出しあり、plain = ○なし
+export const Skeleton = ({ n = 5, h = 50, two, head, plain }) => html`<div class="skel" role="status" aria-label="読み込み中">${head && html`<div class="skel-h"><span></span></div>`}
+  <div class="list">${Array.from({ length: n }, (_, i) => html`<div key=${i} style=${{ height: `${h + (i ? 1 : 0)}px` }}>${!plain && html`<i></i>`}<span class="grow"><b style=${{ width: `${72 - ((i * 17) % 34)}%` }}></b>${two && html`<b class="s" style=${{ width: `${46 - ((i * 11) % 18)}%` }}></b>`}</span></div>`)}</div></div>`;
+// 前に出したときの件数を覚えておき、枠の行数に使う。ready になったら覚え直す
+export function useSeen(key, ready, n, def = 5, max = 10) {
+  const [was] = useState(() => lsJson('hub:seen', {})[key]);
+  useEffect(() => { if (ready) { const o = lsJson('hub:seen', {}); if (o[key] !== n) lsSet('hub:seen', JSON.stringify({ ...o, [key]: n })); } }, [ready, n]);
+  return Math.max(1, Math.min(max, was || def));
+}
 // s を渡すと、まだ一度も読み込めていないときは「ありません」と言い切らない
 export const Empty = ({ text, act, onAct, s }) => s && !s.syncedAt ? html`<div class="empty"><p>まだ読み込めていません。つながると、ここに出ます。</p></div>` : html`<div class="empty"><p>${text}</p>${act && html`<button type="button" class="btn soft" onClick=${onAct}>${act}</button>`}</div>`;
-export const ErrorBox = ({ text, busy, onRetry, children }) => html`<div class="notice err" role="alert"><span class="grow">${text}${children}</span><button type="button" class="btn small" disabled=${busy} onClick=${onRetry}>もう一度</button></div>`;
+export const ErrorBox = ({ text, busy, onRetry, children }) => html`<div class="notice err" role="alert"><span class="grow">${text}${children}</span><button type="button" class="btn small" disabled=${busy} onClick=${onRetry}>読み込み直す</button></div>`;
 
 /* ---- 数字と棒 ---- */
 export function Num({ v, fmt = (x) => String(Math.round(x)), none = '記録なし' }) {
@@ -267,7 +299,7 @@ export function Bars({ rows, unit = '' }) {
   const max = Math.max(1, ...rows.map((r) => r.n));
   return html`<div class="bars" ref=${ref}>${rows.map((r) => {
     const inner = html`<span class="bl">${r.label}</span><span class="bk"><i style=${{ width: `${(r.n / max) * 100}%`, background: r.color || 'var(--tc)' }}></i></span><b class="num">${r.n}${unit}</b>${r.note && html`<small>${r.note}</small>`}`;
-    return r.onClick ? html`<button type="button" key=${r.label} onClick=${r.onClick}>${inner}</button>` : html`<div key=${r.label}>${inner}</div>`;
+    return r.onClick ? html`<button type="button" key=${r.label} onClick=${r.onClick}>${inner}<${Go} /></button>` : html`<div key=${r.label}>${inner}</div>`;
   })}</div>`;
 }
 

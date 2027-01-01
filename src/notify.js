@@ -38,7 +38,7 @@ export function Notify() {
       const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(VAPID) });
       await send(s, prefs);
       setSub(s);
-      setMsg('オンにしました。毎朝7時半ごろ、知らせることがある日だけ届きます。');
+      setMsg('オンにしました');
     } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
@@ -63,7 +63,7 @@ export function Notify() {
       : 'この端末・ブラウザは通知に対応していません。'}</p>`;
   }
   return html`<div>
-    <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ届きます。'}ToDo・みるもの・健康は別々の通知で届きます。</p>
+    <p class="muted">毎朝7時半ごろ、知らせることがある日だけ届きます。ToDo・みるもの・健康は別々の通知で届きます。</p>
     <div class="chips wrap">${PREFS.map(([k, l]) => html`<button type="button" key=${k} class=${'chip' + (prefs[k] ? ' on' : '')} aria-pressed=${!!prefs[k]} onClick=${() => toggle(k)}>${l}</button>`)}</div>
     <div class="btnrow" style=${{ marginTop: '10px' }}>
       ${sub ? html`<button type="button" class="btn" disabled=${busy} onClick=${off}>オフにする</button><button type="button" class="btn soft" onClick=${test}>テスト</button>`

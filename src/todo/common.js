@@ -1,7 +1,8 @@
 // ToDo のどの画面でも使うもの: リストの色と並び・期限の選択肢・1件1行の行
 import React, { useRef } from 'react';
-import { html, daysBetween, dateShort, addDays, dueClass, dueLabel, copyText } from '../core.js';
+import { html, daysBetween, dateShort, copyText, DueText } from '../core.js';
 import { Icon } from '../icons.js';
+import { Go, rowClick } from '../ui.js';
 import { pressCheck, slideOff } from '../motion.js';
 import { LIST_SHORT, setCustomLists, dueChoices } from './quick.js';
 import { everyJa } from './clean.js';
@@ -51,40 +52,37 @@ export const offToday = (l) => isShop(l) || l === '朝' || l === '掃除';
 export const copyBody = (x) => (x.notes ? `${x.title}\n\n${x.notes}` : x.title);
 
 const plain = (d) => dateShort(d).replace('（', '(').replace('）', ')');
-export const shortDue = (due, t) => { const n = daysBetween(t, due); return n < 0 ? `${-n}日過ぎ` : n === 0 ? '今日' : n === 1 ? '明日' : plain(due); };
-// 期限のプルダウンの中身
-export function dueOptions(t, none = 'なし') {
+// すぐ選べる期限(同じ日になるものは1つにまとめる)
+export function dueOptions(t) {
   const seen = new Set();
-  return [...dueChoices(t).filter(([d]) => !seen.has(d) && seen.add(d)).map(([d, l]) => ({ v: d, l: d ? l : none, sub: d ? plain(d) : '' })), { date: true, v: '\u0000', l: '日付' }];
-}
-export function DueTag({ due, t, prefix = '' }) {
-  return due ? html`<span class=${'tag c due ' + dueClass(due, t)}>${prefix}${dueLabel(due, t)}</span>` : null;
+  return dueChoices(t).filter(([d]) => d && !seen.has(d) && seen.add(d));
 }
 
-// 1件1行。丸で完了・題でくわしく・期限の札で期限だけ変える。右は「明日へ」(期限切れ・今日)か「今日」(いつかやる)か「コピー」(作る・直す)
-export function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, onDue, showList, toast, note }) {
+// 1件1行。丸で完了・それ以外の場所で詳細。右は「明日へ」(期限切れ・今日)か「今日」(期限なし)か「コピー」(作る・直す)
+export function Row({ x, t, onOpen, onToggle, onSnooze, onRemove, onPull, showList, toast, note }) {
   const ref = useRef(null);
   const done = x.status === '完了';
-  const lc = LIST_COLOR[x.list];
   const copy = async () => { toast({ text: (await copyText(copyBody(x))) ? 'コピーしました。Claude に貼れます' : 'コピーできませんでした' }); };
   const canSnooze = onSnooze && !done && x.due && x.due <= t;
   const subs = x.subs || [];
-  return html`<div class=${'todo one' + (done ? ' done' : '')} style=${{ '--lc': lc }} ref=${ref}>
+  const open = () => onOpen(x.id, ref.current);
+  return html`<div class=${'todo one' + (done ? ' done' : '')} style=${{ '--lc': LIST_COLOR[x.list] }} ref=${ref} onClick=${rowClick(open)}>
     <button type="button" class="check" onClick=${(e) => (done ? onToggle(x) : pressCheck(e.currentTarget, () => onToggle(x)))} aria-label=${done ? `「${x.title}」を未完了に戻す` : `「${x.title}」を${isShop(x.list) ? '買った' : '完了'}にする`}><i>✓</i></button>
-    <button type="button" class="todo-body" onClick=${() => onOpen(x.id, ref.current)}>
-      <span class="ttl">${x.title}${note && html`<small class="when">${note}</small>`}</span>
-      ${!done && x.priority === '高' && html`<span class="tag hi" aria-label="優先度 高">高</span>`}
+    <button type="button" class="todo-body" onClick=${open}>
+      <span class="ttl">${x.title}${(note || showList) && html`<small class="when">${note || SHORT[x.list] || x.list}</small>`}</span>
+      ${!done && x.priority === '高' && html`<span class="hi" aria-label="優先度 高">高</span>`}
       ${subs.length > 0 && html`<span class="mk num" aria-label=${`サブ項目 ${subs.length}件のうち${subs.filter((s) => s.d).length}件済み`}>${subs.filter((s) => s.d).length}/${subs.length}</span>`}
       ${x.notes && html`<span class="mk" role="img" aria-label="メモあり"><${Icon} name="memo" size=${15} /></span>`}
-      ${showList && html`<span class="tag c" style=${{ '--c': lc }}>${SHORT[x.list] || x.list}</span>`}
-      ${!done && x.status !== '未着手' && html`<span class="tag tc">${x.status}</span>`}
-      ${x.unsent && html`<span class="tag c" style=${{ '--c': 'var(--d-tmr)' }}>未送信</span>`}
-      ${done && x.completed_jst && html`<span class="fine">${x.completed_jst.slice(5, 10).replace('-', '/')}</span>`}
+      ${!done && x.status === '確認待ち' && html`<span class="wait">確認待ち</span>`}
+      ${!done && x.status !== '未着手' && x.status !== '確認待ち' && html`<span class="m">${x.status}</span>`}
+      ${x.unsent && html`<span class="wait">未送信</span>`}
+      ${done && x.completed_jst && html`<span class="m num">${x.completed_jst.slice(5, 10).replace('-', '/')}</span>`}
+      ${!done && x.due && note == null && html`<${DueText} due=${x.due} t=${t} text=${daysBetween(t, x.due) > 1 ? plain(x.due) : ''} />`}
     </button>
-    ${!done && x.due && note == null && html`<button type="button" class="duebtn" onClick=${() => (onDue ? onDue(x.id) : onOpen(x.id, ref.current))} aria-label=${`「${x.title}」の期限を変える(いまは${shortDue(x.due, t)})`}><span class=${'tag c due ' + dueClass(x.due, t)}>${shortDue(x.due, t)}</span></button>`}
-    ${canSnooze && html`<button type="button" class="rowact snooze" onClick=${() => slideOff(ref.current, () => onSnooze(x))} aria-label=${`「${x.title}」を明日に回す`}>明日へ</button>`}
+    ${canSnooze && html`<button type="button" class="rowact" onClick=${() => slideOff(ref.current, () => onSnooze(x))} aria-label=${`「${x.title}」を明日に回す`}>明日へ</button>`}
     ${!canSnooze && onPull && !done && !x.due && !offToday(x.list) && html`<button type="button" class="rowact" onClick=${() => onPull(x)} aria-label=${`「${x.title}」を今日やるにする`}>今日</button>`}
     ${!done && x.list === '作りたい・直したい' && html`<button type="button" class="rowact" onClick=${copy} aria-label=${`「${x.title}」をコピー`}>コピー</button>`}
     ${!done && onRemove && isShop(x.list) && html`<button type="button" class="rowact del" onClick=${() => onRemove(x)} aria-label=${`「${x.title}」を消す`}><${Icon} name="x" size=${18} /></button>`}
+    <${Go} />
   </div>`;
 }

@@ -5,14 +5,14 @@ import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, setKey, lsGet, lsSet, rpc, today } from './core.js';
 import { Icon } from './icons.js';
 import { TodoTab, todoExport } from './todo/index.js';
-import { todayCount } from './todo/today.js';
+import { todayCount, lateItems } from './todo/today.js';
 import { morningDay } from './todo/morning.js';
 import * as healthStore from './health/store.js';
 import { HealthTab, healthExport } from './health/index.js';
 import { Moved } from './moved.js';
 import { Notify } from './notify.js';
 import { NotifyLists } from './todo/manage.js';
-import { Hosts, Radio, Crumbs, confirmBox } from './ui.js';
+import { Hosts, Radio, Crumbs, NavRow, Skeleton, confirmBox } from './ui.js';
 import { ghost, go as anim, MS } from './motion.js';
 import { MenuButton } from './menu.js';
 import * as todoStore from './todo/store.js';
@@ -80,9 +80,10 @@ function Devices() {
     if (!await confirmBox({ title: `「${d.label.replace(/^端末:/, '')}」を取り消しますか?`, text: 'その端末では、次に開いたときに合言葉が要ります。', ok: '取り消す', cancel: 'やめる', danger: true })) return;
     try { await window.Aikotoba.devices('remove', { id: d.id }); load(); } catch { setMsg('取り消せませんでした'); }
   };
-  return html`<section class="card"><h3><span class="dot"></span>合言葉で入った端末</h3>
+  return html`<section class="card"><h3>合言葉で入った端末</h3>
     <p class="muted">どのアプリも同じ合言葉です。なくした端末や使わなくなった端末は取り消してください。</p>
     ${msg && html`<p class="warn">${msg}</p>`}
+    ${!list && !msg && html`<${Skeleton} n=${3} h=${60} plain=${true} two=${true} />`}
     ${list && html`<ul class="dev-list">${list.map((d) => html`<li key=${d.id}>
       <span>${d.label.replace(/^端末:/, '')}<small class="fine"> ${(d.created_at || '').slice(0, 10)}${d.me ? '・この端末' : ''}</small></span>
       ${!d.me && html`<button type="button" class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
@@ -91,6 +92,7 @@ function Devices() {
 }
 
 function Settings({ onKey }) {
+  const below = tabsOf(prefs.usePrefs()).map((t) => t.id); // 下のボタンにあるものは、もう一度並べない
   const [theme, setTheme] = useState(lsGet('hub:theme') || '');
   const pickTheme = (v) => { setTheme(v); lsSet('hub:theme', v || null); applyTheme(v); };
   const download = () => {
@@ -104,24 +106,23 @@ function Settings({ onKey }) {
   return html`<div class="page">
     <header class="top"><div class="grow"><h1 class="sr">設定</h1><${Crumbs} items=${[['きょう', '#/today']]} here="設定" /></div><${MenuButton} /></header>
     <${BottomBar} />
-    <a class="linkbar" href="#/notify"><span>通知</span><span>オン・オフと入れるリスト ›</span></a>
-    <a class="linkbar" href="#/lists"><span>リストの編集</span><span>足す・しまう・並び ›</span></a>
-    <section class="card"><h3><span class="dot"></span>明るさ</h3><${Radio} label="明るさ" hideLabel=${true} value=${theme} onChange=${pickTheme} options=${THEMES} /></section>
+    <div class="list"><${NavRow} href="#/notify" label="通知" /><${NavRow} href="#/lists" label="リストの編集" sub="追加・しまう・並び" /></div>
+    <section class="card"><h3>明るさ</h3><${Radio} label="明るさ" hideLabel=${true} value=${theme} onChange=${pickTheme} options=${THEMES} /></section>
     <${Unsent} />
-    <section class="card"><h3><span class="dot"></span>ほかの画面・アプリ</h3>
-      ${ALL_TABS.slice(1).map((t) => html`<a class="mini" key=${t.id} href=${t.href || '#/' + t.id}><span class="grow ttl">${t.label}</span></a>`)}
-      <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a>
-      <a class="mini" href="../futajimaku/"><span class="grow ttl">ふたじまく(映画・ドラマ・アニメ)</span></a>
-      <a class="mini" href="#/health"><span class="grow ttl">健康</span></a></section>
-    <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button type="button" class="btn" onClick=${download}>JSONで書き出す</button></section>
-    ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button type="button" class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
+    <h2 class="sec-title">ほかの画面・アプリ</h2>
+    <div class="list">${ALL_TABS.filter((t) => !below.includes(t.id)).map((t) => html`<${NavRow} key=${t.id} href=${t.href || '#/' + t.id} label=${t.label} />`)}
+      <${NavRow} href="#/health" label="健康" />
+      <${NavRow} href="../manabi/" label="まなび(勉強)" sub="別のアプリ" />
+      <${NavRow} href="../futajimaku/" label="ふたじまく(映画・ドラマ・アニメ)" sub="別のアプリ" /></div>
+    <section class="card"><h3>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button type="button" class="btn" onClick=${download}>JSONで書き出す</button></section>
+    ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3>合言葉</h3><p class="muted">まだ入っていません。</p><button type="button" class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
   </div>`;
 }
 
 function NotifyPage() {
   return html`<div class="page">
     <header class="top"><div class="grow"><h1 class="sr">通知</h1><${Crumbs} items=${[['きょう', '#/today'], ['設定', '#/settings']]} here="通知" /></div><${MenuButton} /></header>
-    <section class="card"><h3><span class="dot"></span>この端末の通知</h3><${Notify} /></section>
+    <section class="card"><h3>この端末の通知</h3><${Notify} /></section>
     <${NotifyLists} /></div>`;
 }
 
@@ -137,8 +138,8 @@ function BottomBar() {
     setMsg('');
     prefs.setPref('bottom_tabs', next).catch((e) => setMsg(e.message));
   };
-  return html`<section class="card"><h3><span class="dot"></span>下のボタン</h3>
-    <p class="muted">5つまで。外したものも、きょうの画面や下の「ほかの画面・アプリ」から開けます。</p>
+  return html`<section class="card"><h3>下のボタン</h3>
+    <p class="muted">5つまで。外したものは、下の「ほかの画面・アプリ」から開けます。</p>
     <div class="chips wrap">${ALL_TABS.map((t) => html`<button type="button" key=${t.id} class=${'chip' + (ids.includes(t.id) ? ' on' : '')} aria-pressed=${ids.includes(t.id)} disabled=${t.id === 'today'} onClick=${() => flip(t.id)}>${t.label}</button>`)}</div>
     ${msg && html`<p class="warn">${msg}</p>`}</section>`;
 }
@@ -150,12 +151,12 @@ function Unsent() {
   useEffect(() => outbox.subscribe(setQ), []);
   if (!q.length) return null;
   const send = async () => { setMsg('送っています…'); const n = await outbox.flush(); setMsg(outbox.items().length ? `${n}件送りました。残りはつながったら送ります` : `${n}件送りました`); };
-  return html`<section class="card"><h3><span class="dot"></span>未送信 ${q.length}件</h3>
+  return html`<section class="card"><h3>未送信 ${q.length}件</h3>
     <p class="muted">電波がないときに押したことが、この端末にたまっています。つながると自動で送ります。</p>
     <button type="button" class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
 }
 
-// 「きょう」のしるしとアプリの数字: きょうの見出しの「あと○件」と同じ数え方
+// 「きょう」のしるしとアプリの数字: きょうの見出しの「残り○件」と同じ数え方。期限切れがある日だけ赤くする
 function useBadge() {
   const [s, setS] = useState(todoStore.getState);
   const [h, setH] = useState(healthStore.getState);
@@ -167,7 +168,9 @@ function useBadge() {
   useEffect(() => {
     if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge?.())?.catch?.(() => {});
   }, [n]);
-  return n;
+  // まだ何も読めていない間は、途中の数を出さない
+  if (!s.syncedAt && !s.tasks.length) return { n: 0, late: 0 };
+  return { n, late: lateItems(s, morningDay(real), real).length };
 }
 
 function App() {
@@ -214,7 +217,7 @@ function App() {
     <nav class="tabbar">
       ${tabs.map((t) => html`<a key=${t.id} href=${t.href || '#/' + t.id} class=${on === t.id ? 'on' : ''} style=${{ '--tabc': t.color }} aria-current=${on === t.id ? 'page' : null}>
         <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
-        ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`今日やること ${badge}件`}>${badge}</span>`}</a>`)}
+        ${t.id === 'today' && badge.n > 0 && html`<span class=${'badge' + (badge.late ? ' late' : '')} aria-label=${`残り${badge.n}件${badge.late ? `、期限切れ${badge.late}件` : ''}`}>${badge.n}</span>`}</a>`)}
     </nav>
     <${Hosts} />
   </div>`;

@@ -1,9 +1,6 @@
-// 掃除(v9): 「やった日から周期を数えて次回を決める」の計算と、きれい度メーター(Tody 風)・場所ごとの分け方
+// 掃除(v9): 「やった日から周期を数えて次回を決める」の計算と、場所ごとの分け方
 // 次回の日付はサーバー(todo_repeat_after)が「やった日＋周期」で作る。画面ではその見込みを先に出すだけ
-import { addDays, daysBetween } from '../core.js';
-
-const UNIT_DAYS = { day: 1, week: 7, month: 30.44 };
-export const intervalDays = (x) => (x.repeat_every ? Math.round(x.repeat_every * (UNIT_DAYS[x.repeat_unit] || 7)) : null);
+import { addDays } from '../core.js';
 
 // やった日＋周期(月はカレンダーどおり。1/31＋1か月→2/28)
 export function nextAfter(x, doneOn) {
@@ -28,17 +25,6 @@ export function lastDoneMap(tasks) {
   });
   return m;
 }
-
-// よごれ具合 0(やったばかり)〜1(次回の日)〜(過ぎるほど大きい)
-export function dirt(x, t, last) {
-  const iv = intervalDays(x);
-  if (!x.due) return 0;
-  if (!iv) return daysBetween(t, x.due) <= 0 ? 1 : 0.3;
-  const from = last && last <= t ? last : addDays(x.due, -iv);
-  return Math.max(0, daysBetween(from, t) / Math.max(1, daysBetween(from, x.due)));
-}
-export const dirtLevel = (r) => (r >= 1 ? 'late' : r >= 0.85 ? 'today' : r >= 0.6 ? 'tmr' : 'ok');
-export const DIRT_JA = { late: 'やりどき', today: 'そろそろ', tmr: 'まだ大丈夫', ok: 'きれい' };
 
 // 場所: 題の言葉から分ける(当てはまらなければ「そのほか」)
 export const AREAS = [
