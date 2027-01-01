@@ -1,6 +1,7 @@
 // 進捗管理(旧ハブ)全体で共通のもの: Supabase との接続・合言葉・保存・日付・小さな部品
 import React from 'react';
 import htm from 'htm';
+import { useGrow } from './motion.js';
 
 export const html = htm.bind(React.createElement);
 
@@ -119,7 +120,9 @@ export async function copyText(text) {
 // 進み具合のリング
 export function Ring({ n, d, label, size = 64, color = 'var(--tc)' }) {
   const r = (size - 8) / 2, c = 2 * Math.PI * r, p = d ? Math.min(1, n / d) : 0;
-  return html`<div class="ring"><svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`} aria-label=${`${label} ${n}/${d}`}>
+  const ref = React.useRef(null);
+  useGrow(ref, 'circle + circle', () => [{ strokeDasharray: `0 ${c}` }, { strokeDasharray: `${c * p} ${c}` }]);
+  return html`<div class="ring" ref=${ref}><svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`} aria-label=${`${label} ${n}/${d}`}>
     <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke="var(--bg2)" stroke-width="7" />
     <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke=${color} stroke-width="7" stroke-linecap="round"
       stroke-dasharray=${`${c * p} ${c}`} transform=${`rotate(-90 ${size / 2} ${size / 2})`} />
@@ -135,48 +138,6 @@ export const weekStart = (s) => {
   return new Date(toUTC(s) - wd * 864e5).toISOString().slice(0, 10);
 };
 export const addDays = (s, n) => new Date(toUTC(s) + n * 864e5).toISOString().slice(0, 10);
-
-export function Sheet({ title, onClose, children }) {
-  React.useEffect(() => {
-    document.body.classList.add('noscroll');
-    return () => document.body.classList.remove('noscroll');
-  }, []);
-  return html`<div class="sheet-bg" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div class="sheet" role="dialog" aria-label=${title}>
-      <div class="sheet-h"><h2>${title}</h2><button class="x" onClick=${onClose} aria-label="閉じる">閉じる</button></div>
-      <div class="sheet-body">${children}</div>
-    </div>
-  </div>`;
-}
-
-// タップで開け閉めするまとまり(v6)。開け閉めはこの端末に覚える。最初はよく使うものだけ開いておく
-const FOLD_KEY = 'hub:fold';
-export function Fold({ id, title, right, count, open: defOpen = true, tc, children }) {
-  const [open, setOpen] = React.useState(() => { const v = lsJson(FOLD_KEY, {})[id]; return v == null ? defOpen : v; });
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    lsSet(FOLD_KEY, JSON.stringify({ ...lsJson(FOLD_KEY, {}), [id]: next }));
-  };
-  return html`<section class=${'card fold' + (open ? ' open' : '')} style=${tc ? { '--tc': tc } : null}>
-    <div class="fold-h"><button class="fold-t" aria-expanded=${open} onClick=${toggle}><span class="dot"></span><span class="grow">${title}${count != null && html`<small class="num">${count}</small>`}</span><span class="chev" aria-hidden="true"></span></button>${right}</div>
-    ${open && html`<div class="fold-b">${children}</div>`}
-  </section>`;
-}
-
-// 一覧の中の小さなまとまり(v17)。見出しを押すと開け閉め。開け閉めは Fold と同じところに覚える
-export function Group({ id, label, count, color, note, right, open: defOpen = true, children }) {
-  const [open, setOpen] = React.useState(() => { const v = lsJson(FOLD_KEY, {})[id]; return v == null ? defOpen : v; });
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    lsSet(FOLD_KEY, JSON.stringify({ ...lsJson(FOLD_KEY, {}), [id]: next }));
-  };
-  return html`<div class=${'group' + (open ? ' open' : '')}>
-    <h3 class="grp" style=${color ? { '--gc': color } : null}><button type="button" class="grp-t" aria-expanded=${open} onClick=${toggle}><span class="name">${label}</span>${count != null && html`<small>${count}</small>`}${note && html`<small class="note">${note}</small>`}<span class="chev" aria-hidden="true"></span></button>${right}</h3>
-    ${open && children}
-  </div>`;
-}
 
 // メモの中の URL を押せるように・コピーできるようにする(就活のマイページなど)
 const URL_RE = /https?:\/\/[^\s<>"'）」』】]+/g;

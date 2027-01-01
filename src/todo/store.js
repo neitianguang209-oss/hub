@@ -29,6 +29,8 @@ function applyFields(x, f) {
   if (f.assignee) y.assignee = f.assignee;
   if (f.list_name) y.list = f.list_name;
   if ('repeat_every' in f) { y.repeat_every = f.repeat_every ? Number(f.repeat_every) : undefined; y.repeat_unit = f.repeat_unit || undefined; }
+  if ('priority' in f) y.priority = f.priority === '高' || f.priority === '低' ? f.priority : undefined;
+  if ('subs' in f) y.subs = f.subs?.length ? f.subs : undefined;
   return y;
 }
 const tmpTask = (tmp, f) => applyFields({ id: tmp, list: f.list_name, title: f.title, status: '未着手', assignee: f.assignee || (f.list_name === '作りたい・直したい' ? 'Claude' : '本人'), created_by: '本人', unsent: true }, f);

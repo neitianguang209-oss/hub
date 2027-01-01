@@ -1,5 +1,5 @@
 // 通知(Web Push)。毎朝7時半ごろ、ToDo・エンタメ・健康をそれぞれ別の通知で(題がセクション名なので、どこからか一目で分かる)。
-// ToDo のどのリストを通知するかは全端末共通で、「リスト」の上の「設定」から選ぶ
+// ToDo のどのリストを通知するかは全端末共通で、設定 › 通知 の画面で選ぶ
 // iPhone は「ホーム画面に追加」した進捗管理から開いたときだけ使える(iOS 16.4 以降)
 import React, { useEffect, useState } from 'react';
 import { html, rpc, lsJson, lsSet } from './core.js';
@@ -64,12 +64,11 @@ export function Notify() {
   }
   return html`<div>
     <p class="muted">${sub ? '通知はオンです。' : '毎朝7時半ごろ、知らせることがある日だけ届きます。'}ToDo・みるもの・健康は別々の通知で届きます。</p>
-    <div class="chips wrap">${PREFS.map(([k, l]) => html`<button key=${k} class=${'chip' + (prefs[k] ? ' on' : '')} aria-pressed=${!!prefs[k]} onClick=${() => toggle(k)}>${l}</button>`)}</div>
+    <div class="chips wrap">${PREFS.map(([k, l]) => html`<button type="button" key=${k} class=${'chip' + (prefs[k] ? ' on' : '')} aria-pressed=${!!prefs[k]} onClick=${() => toggle(k)}>${l}</button>`)}</div>
     <div class="btnrow" style=${{ marginTop: '10px' }}>
-      ${sub ? html`<button class="btn" disabled=${busy} onClick=${off}>オフにする</button><button class="btn soft" onClick=${test}>テスト</button>`
-        : html`<button class="btn primary" disabled=${busy} onClick=${on}>通知をオンにする</button>`}
+      ${sub ? html`<button type="button" class="btn" disabled=${busy} onClick=${off}>オフにする</button><button type="button" class="btn soft" onClick=${test}>テスト</button>`
+        : html`<button type="button" class="btn primary" disabled=${busy} onClick=${on}>通知をオンにする</button>`}
     </div>
     ${msg && html`<p class="muted">${msg}</p>`}
-    <p class="fine">ToDo のどのリストを通知するか(就活は通知・掃除は通知しない など)は、<a class="link" href="#/list/todo">To Do</a>の上の「＋ 編集」から選べます。</p>
   </div>`;
 }

@@ -1,11 +1,11 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'hub-v28';
+const CACHE_NAME = 'hub-v29';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
-  './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js',
+  './src/main.js', './src/core.js', './src/icons.js', './src/notify.js', './src/prefs.js', './src/outbox.js', './src/motion.js', './src/nav.js', './src/ui.js', './src/menu.js', './src/overview.js',
   './src/todo/index.js', './src/todo/jobs.js', './src/todo/store.js', './src/todo/quick.js', './src/todo/clean.js', './src/todo/morning.js', './src/todo/today.js', './src/todo/upcoming.js',
-  './src/entame/logic.js', './src/entame/store.js',
+  './src/todo/common.js', './src/todo/detail.js', './src/todo/manage.js',
   './src/health/index.js', './src/health/store.js', './src/moved.js',
   './icons/icon-192.png', './icons/icon-180.png', './icons/favicon-32.png',
 ].map((p) => new URL(p, self.registration.scope).toString());

@@ -1,7 +1,10 @@
 // 健康タブ(v6): 今週の平均(固定) → 週の帯(7マス・押すとその日を記録/直す) → 記録する → グラフ(週/月/年) → 振り返り → 最近の記録
 // 体重・睡眠・筋トレは Muse が自分の記録から取り込む(中継 muse-bridge の health)。歩数は Apple Health から Muse が入れる
 import React, { useEffect, useRef, useState } from 'react';
-import { html, today, dateShort, dateJa, addDays, weekStart, useToast, Fold, daysBetween, Ring } from '../core.js';
+import { html, today, dateShort, dateJa, addDays, weekStart, useToast, daysBetween, Ring, lsJson, lsSet } from '../core.js';
+import { Fold, Sheet, Crumbs, Num, Skeleton, ErrorBox } from '../ui.js';
+import { useGrow, growY } from '../motion.js';
+import { MenuButton } from '../menu.js';
 import { Icon } from '../icons.js';
 import * as store from './store.js';
 import { usePrefs, setPref } from '../prefs.js';
@@ -25,15 +28,15 @@ const DEF_GOALS = { steps: 8000, sleep_h: 7, workouts: 2 };
 const val = (r, k) => (!r ? null : k === 'steps' ? r.steps : k === 'sleep' ? r.sleep_min : k === 'weight' ? r.weight : k === 'mood' ? r.mood : hasWorkout(r) ? 1 : null);
 
 const diff = (a, b, unit, dec = 0, goodUp = true) => {
-  if (a == null || b == null) return html`<span class="d">先週 —</span>`;
+  if (a == null || b == null) return html`<span class="d">先週の記録なし</span>`;
   const d = a - b;
   const up = d >= 0;
   const cls = Math.abs(d) < 1e-9 ? '' : (up === goodUp ? 'up' : 'down');
   return html`<span class=${'d ' + cls}>先週より ${up ? '+' : '−'}${Math.abs(d).toFixed(dec)}${unit}</span>`;
 };
 
-function Metric({ k, v, unit, sub }) {
-  return html`<div class="metric"><span class="k">${k}</span><span class="v num">${v}<small>${unit}</small></span>${sub}</div>`;
+function Metric({ k, v, unit, sub, fmt }) {
+  return html`<div class="metric"><span class="k">${k}</span><span class="v num"><${Num} v=${v} fmt=${fmt} />${v != null && html`<small>${unit}</small>`}</span>${sub}</div>`;
 }
 
 /* ---- 週の帯: 月〜日の7マス。4つの点で記録の有無 ---- */
@@ -41,13 +44,13 @@ function WeekStrip({ byDay, t, day, onPick }) {
   const [ws, setWs] = useState(weekStart(t));
   const xs = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   return html`<section class="card strip">
-    <div class="strip-h"><button class="iconbtn" onClick=${() => setWs(addDays(ws, -7))} aria-label="前の週">‹</button>
+    <div class="strip-h"><button type="button" class="iconbtn" onClick=${() => setWs(addDays(ws, -7))} aria-label="前の週">‹</button>
       <span class="grow">${dateShort(ws)}〜${dateShort(addDays(ws, 6))}${ws === weekStart(t) ? '（今週）' : ''}</span>
-      <button class="iconbtn" disabled=${ws >= weekStart(t)} onClick=${() => setWs(addDays(ws, 7))} aria-label="次の週">›</button></div>
+      <button type="button" class="iconbtn" disabled=${ws >= weekStart(t)} onClick=${() => setWs(addDays(ws, 7))} aria-label="次の週">›</button></div>
     <div class="strip-days">${xs.map((d) => {
       const r = byDay.get(d);
       const fut = d > t;
-      return html`<button key=${d} disabled=${fut} class=${'sday' + (d === t ? ' today' : '') + (d === day ? ' on' : '')} onClick=${() => onPick(d)} aria-label=${`${dateJa(d)}を記録・直す`}>
+      return html`<button type="button" key=${d} disabled=${fut} class=${'sday' + (d === t ? ' today' : '') + (d === day ? ' on' : '')} onClick=${() => onPick(d)} aria-label=${`${dateJa(d)}を記録・直す`}>
         <span class="wd">${wdOf(d)}</span><b class="num">${+d.slice(8)}</b>
         <span class="dots">${KINDS.map((x) => html`<i key=${x.k} class=${val(r, x.k) != null ? 'y' : ''} style=${{ '--c': x.c }}></i>`)}</span></button>`;
     })}</div>
@@ -59,9 +62,12 @@ function Entry({ days, t, day, setDay, toast, formRef }) {
   const cur = days.find((x) => x.day === day) || {};
   const init = () => ({ steps: cur.steps ?? '', sh: cur.sleep_min != null ? Math.floor(cur.sleep_min / 60) : '', sm: cur.sleep_min != null ? cur.sleep_min % 60 : '',
     weight: cur.weight ?? '', workout: cur.workout ?? '', workout_min: cur.workout_min ?? '', mood: cur.mood ?? '', note: cur.note ?? '' });
-  const [f, setF] = useState(init);
+  const DK = 'hub:draft:health:' + day;
+  const withDraft = () => ({ ...init(), ...lsJson(DK, {}) }); // 書きかけは端末に残る
+  const [f, setF0] = useState(withDraft);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setF(init()), [day, cur.updated_at]);
+  useEffect(() => setF0(withDraft()), [day, cur.updated_at]);
+  const setF = (n) => { const o = init(); setF0(n); const c = Object.fromEntries(Object.keys(o).filter((k) => String(n[k]) !== String(o[k])).map((k) => [k, n[k]])); lsSet(DK, Object.keys(c).length ? JSON.stringify(c) : null); };
   const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault();
@@ -69,14 +75,15 @@ function Entry({ days, t, day, setDay, toast, formRef }) {
     const sleep = f.sh === '' && f.sm === '' ? '' : String(Number(f.sh || 0) * 60 + Number(f.sm || 0));
     try {
       const r = await store.save({ day, steps: String(f.steps), sleep_min: sleep, weight: String(f.weight), workout: f.workout, workout_min: String(f.workout_min), mood: String(f.mood), note: f.note });
+      lsSet(DK, null);
       toast({ text: r?.unsent ? `${dateShort(day)}の記録を端末にためました。つながったら送ります` : `${dateShort(day)}の記録を保存しました` });
     } catch (err) { toast({ text: err.message }); }
     setBusy(false);
   };
   return html`<form class="card form" onSubmit=${save} ref=${formRef}>
     <h3><span class="dot"></span>記録する<span class="more-link">${dateJa(day)}</span></h3>
-    <div class="chips">${[0, -1, -2].map((n) => { const d = addDays(t, n); return html`<button type="button" key=${d} class=${'chip' + (day === d ? ' on' : '')} onClick=${() => setDay(d)}>${n === 0 ? '今日' : n === -1 ? 'きのう' : 'おととい'}</button>`; })}
-      <input type="date" value=${day} max=${t} onChange=${(e) => e.target.value && setDay(e.target.value)} style=${{ width: '150px', flex: 'none', minHeight: '34px', padding: '2px 8px' }} aria-label="日付" /></div>
+    <div class="chips wrap">${[0, -1, -2].map((n) => { const d = addDays(t, n); return html`<button type="button" key=${d} class=${'chip' + (day === d ? ' on' : '')} onClick=${() => setDay(d)}>${n === 0 ? '今日' : n === -1 ? 'きのう' : 'おととい'}</button>`; })}
+      <input type="date" value=${day} max=${t} onChange=${(e) => e.target.value && setDay(e.target.value)} style=${{ width: '150px', flex: 'none', padding: '2px 8px' }} aria-label="日付" /></div>
     <div class="two">
       <label>歩数<input type="number" inputmode="numeric" min="0" value=${f.steps} onChange=${up('steps')} placeholder="例 8000" /></label>
       <label>体重(kg)<input type="number" inputmode="decimal" step="0.1" min="20" value=${f.weight} onChange=${up('weight')} placeholder="例 55.0" /></label>
@@ -120,6 +127,8 @@ function summarize(rows) {
 // 棒グラフ(1本=1日、年は1本=1か月)。体重は差が見えるように下を切る
 function Chart({ kind, period, range, byDay, t, onPick }) {
   const K = KINDS.find((x) => x.k === kind);
+  const box = useRef(null);
+  useGrow(box, '.cb i', growY);
   let bars;
   if (period === 'year') {
     bars = Array.from({ length: 12 }, (_, i) => {
@@ -142,10 +151,10 @@ function Chart({ kind, period, range, byDay, t, onPick }) {
   const min = kind === 'weight' ? Math.min(...vs) - 1 : kind === 'mood' ? 0 : 0;
   const h = (v) => (v == null ? 0 : Math.max(4, ((Number(v) - min) / Math.max(1e-9, max - min)) * 100));
   const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
-  return html`<div>
+  return html`<div ref=${box}>
     <div class=${'chart ' + period} style=${{ '--c': K.c }} role="img" aria-label=${`${K.label}の棒グラフ（平均 ${K.fmt(avg)}${K.unit}）`}>
       ${kind !== 'workout' && html`<span class="avg" style=${{ bottom: h(avg) + '%' }}><em>平均 ${K.fmt(avg)}</em></span>`}
-      ${bars.map((b) => html`<button key=${b.key} class=${'cb' + (b.cur ? ' cur' : '') + (b.v == null ? ' z' : '')} disabled=${!b.day || b.day > t} onClick=${() => b.day && onPick(b.day)}
+      ${bars.map((b) => html`<button type="button" key=${b.key} class=${'cb' + (b.cur ? ' cur' : '') + (b.v == null ? ' z' : '')} disabled=${!b.day || b.day > t} onClick=${() => b.day && onPick(b.day)}
         title=${b.v == null ? '' : `${b.day ? dateShort(b.day) : b.lab + '月'} ${K.fmt(b.v)}${K.unit}`}><i style=${{ height: h(b.v) + '%' }}></i></button>`)}
     </div>
     <div class=${'chart-x ' + period}>${bars.map((b) => html`<span key=${b.key}>${b.lab}</span>`)}</div>
@@ -165,10 +174,10 @@ function Review({ period, range, prev, byDay, rows, t }) {
   };
   const name = period === 'week' ? '週' : period === 'month' ? '月' : '年';
   const lines = [
-    ['歩数', sm.steps == null ? '—' : `1日平均 ${Math.round(sm.steps).toLocaleString()}歩`, cmp(sm.steps, pv.steps, (v) => Math.round(v).toLocaleString(), '歩')],
-    ['睡眠', sm.sleep == null ? '—' : `1日平均 ${store.fmtSleep(Math.round(sm.sleep))}`, cmp(sm.sleep == null ? null : sm.sleep / 60, pv.sleep == null ? null : pv.sleep / 60, (v) => v.toFixed(1), '時間')],
+    ['歩数', sm.steps == null ? '記録なし' : `1日平均 ${Math.round(sm.steps).toLocaleString()}歩`, cmp(sm.steps, pv.steps, (v) => Math.round(v).toLocaleString(), '歩')],
+    ['睡眠', sm.sleep == null ? '記録なし' : `1日平均 ${store.fmtSleep(Math.round(sm.sleep))}`, cmp(sm.sleep == null ? null : sm.sleep / 60, pv.sleep == null ? null : pv.sleep / 60, (v) => v.toFixed(1), '時間')],
     ['体重', sm.wFirst == null ? '—' : sm.wFirst === sm.wLast ? `${sm.wLast.toFixed(1)}kg` : `${Number(sm.wFirst).toFixed(1)} → ${Number(sm.wLast).toFixed(1)}kg（${sm.wLast - sm.wFirst > 0 ? '+' : '−'}${Math.abs(sm.wLast - sm.wFirst).toFixed(1)}）`, ''],
-    ['気分', sm.mood == null ? '—' : `平均 ${sm.mood.toFixed(1)}（${MOOD_JA[Math.round(sm.mood)]}）`, cmp(sm.mood, pv.mood, (v) => v.toFixed(1), '')],
+    ['気分', sm.mood == null ? '記録なし' : `平均 ${sm.mood.toFixed(1)}（${MOOD_JA[Math.round(sm.mood)]}）`, cmp(sm.mood, pv.mood, (v) => v.toFixed(1), '')],
     ['筋トレ', `${sm.workouts}回${sm.workMin ? `・合計${sm.workMin}分` : ''}`, cmp(sm.workouts, pv.workouts, (v) => String(v), '回')],
   ];
   // 週ごと(年のときは月ごと)の表
@@ -197,7 +206,7 @@ function MoodToday({ byDay, t, toast }) {
   };
   return html`<section class="card moodcard">
     <h3><span class="dot"></span>今日の調子は?${streak > 1 && html`<span class="more-link">${streak}日つづけて記録中</span>`}</h3>
-    <div class="moods">${MOODS.map(([m, l]) => html`<button key=${m} class=${'mood m' + m + (r.mood === m ? ' on' : '')} aria-pressed=${r.mood === m} onClick=${() => pick(m)}><i></i>${l}</button>`)}</div>
+    <div class="moods">${MOODS.map(([m, l]) => html`<button type="button" key=${m} class=${'mood m' + m + (r.mood === m ? ' on' : '')} aria-pressed=${r.mood === m} onClick=${() => pick(m)}><i></i>${l}</button>`)}</div>
   </section>`;
 }
 
@@ -216,23 +225,22 @@ function Goals({ byDay, t, toast }) {
   let streak = 0;
   const okDay = (d) => { const r = byDay.get(d); return r && r.steps != null && r.steps >= g.steps; };
   for (let d = okDay(t) ? t : addDays(t, -1); okDay(d); d = addDays(d, -1)) streak += 1;
-  const save = async () => {
+  const save = async (shut) => {
     const v = { steps: Math.max(1000, Number(f.steps) || DEF_GOALS.steps), sleep_h: Math.min(12, Math.max(4, Number(f.sleep_h) || DEF_GOALS.sleep_h)), workouts: Math.min(7, Math.max(0, Number(f.workouts) || 0)) };
-    try { await setPref('health_goals', v); setEdit(false); toast({ text: '目標を変えました(どの端末でも同じです)' }); } catch (e) { toast({ text: e.message }); }
+    try { await setPref('health_goals', v); shut(); toast({ text: '目標を変えました(どの端末でも同じです)' }); } catch (e) { toast({ text: e.message }); }
   };
   return html`<section class="card">
-    <h3><span class="dot"></span>今週の目標<button class="more-link" onClick=${() => { setF(g); setEdit(!edit); }}>${edit ? 'やめる' : '目標を変える'}</button></h3>
-    ${edit ? html`<div class="form">
+    <h3><span class="dot"></span>今週の目標<button type="button" class="more-link" onClick=${() => { setF(g); setEdit(true); }}>目標を変える</button></h3>
+    ${edit && html`<${Sheet} title="目標を変える" onClose=${() => setEdit(false)} foot=${(shut) => html`<button type="button" class="btn primary wide" onClick=${() => save(shut)}>保存</button>`}><div class="form">
       <div class="two"><label>歩数(1日)<input type="number" inputmode="numeric" value=${f.steps} onChange=${(e) => setF({ ...f, steps: e.target.value })} /></label>
         <label>睡眠(時間)<input type="number" inputmode="decimal" step="0.5" value=${f.sleep_h} onChange=${(e) => setF({ ...f, sleep_h: e.target.value })} /></label></div>
-      <label>筋トレ(週に何回)<input type="number" inputmode="numeric" value=${f.workouts} onChange=${(e) => setF({ ...f, workouts: e.target.value })} /></label>
-      <button class="btn primary" onClick=${save}>保存</button></div>`
-    : html`<div class="rings">
+      <label>筋トレ(週に何回)<input type="number" inputmode="numeric" value=${f.workouts} onChange=${(e) => setF({ ...f, workouts: e.target.value })} /></label></div><//>`}
+    <div class="rings">
       <${Ring} n=${stepOk} d=${n} label=${`${(g.steps / 1000).toFixed(g.steps % 1000 ? 1 : 0)}千歩の日`} color="var(--h-steps)" />
       <${Ring} n=${sleepOk} d=${n} label=${`${g.sleep_h}時間寝た日`} color="var(--h-sleep)" />
       <${Ring} n=${wo} d=${g.workouts || 1} label="筋トレ" color="var(--h-workout)" />
     </div>
-    <p class="fine">${streak > 1 ? `${streak}日つづけて${g.steps.toLocaleString()}歩を超えています。` : `今週は${n}日目。`}${wo >= g.workouts && g.workouts ? '筋トレは今週の目標に届きました。' : g.workouts ? `筋トレはあと${g.workouts - wo}回。` : ''}</p>`}
+    <p class="fine">${streak > 1 ? `${streak}日つづけて${g.steps.toLocaleString()}歩を超えています。` : `今週は${n}日目。`}${wo >= g.workouts && g.workouts ? '筋トレは今週の目標に届きました。' : g.workouts ? `筋トレはあと${g.workouts - wo}回。` : ''}</p>
   </section>`;
 }
 
@@ -294,29 +302,30 @@ export function HealthTab() {
   const prevRange = periodRange(period, shift(period, anchor, -1));
   const inRange = (r) => s.days.filter((d) => d.day >= r.from && d.day <= r.to && d.day <= t);
   const recent = s.days.filter((d) => d.day <= t).slice(0, 14);
-  const pick = (d) => { setDay(d); setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+  const pick = (d) => { setDay(d); setTimeout(() => formRef.current?.scrollIntoView({ block: 'start' }), 30); };
   const atNow = range.to >= t;
   const PeriodBar = html`<div class="period">
-    <div class="seg" role="group" aria-label="期間">${PERIODS.map(([k, lab]) => html`<button key=${k} class=${period === k ? 'on' : ''} aria-pressed=${period === k} onClick=${() => { setPeriod(k); setAnchor(t); }}>${lab}</button>`)}</div>
-    <div class="period-nav"><button class="iconbtn" onClick=${() => setAnchor(shift(period, anchor, -1))} aria-label="前の期間">‹</button>
+    <div class="seg" role="group" aria-label="期間">${PERIODS.map(([k, lab]) => html`<button type="button" key=${k} class=${period === k ? 'on' : ''} aria-pressed=${period === k} onClick=${() => { setPeriod(k); setAnchor(t); }}>${lab}</button>`)}</div>
+    <div class="period-nav"><button type="button" class="iconbtn" onClick=${() => setAnchor(shift(period, anchor, -1))} aria-label="前の期間">‹</button>
       <span class="grow">${range.label}</span>
-      <button class="iconbtn" disabled=${atNow} onClick=${() => setAnchor(shift(period, anchor, 1))} aria-label="次の期間">›</button></div></div>`;
+      <button type="button" class="iconbtn" disabled=${atNow} onClick=${() => setAnchor(shift(period, anchor, 1))} aria-label="次の期間">›</button></div></div>`;
   return html`<div class="page">
-    <header class="top"><a class="back" href="#/today">‹ 戻る</a><h1>健康<small>${dateShort(weekStart(t))}〜の週</small></h1>
-      <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button></header>
-    ${s.error && html`<p class="notice">${s.error}</p>`}
+    <header class="top"><div class="grow"><h1 class="sr">健康</h1><${Crumbs} items=${[['きょう', '#/today']]} here="健康" /></div>
+      <button type="button" class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${20} /></button><${MenuButton} /></header>
+    ${s.error && html`<${ErrorBox} text=${s.error} busy=${s.loading} onRetry=${() => store.load()} />`}
+    ${s.loading && !s.days.length && html`<${Skeleton} n=${3} />`}
     <div class="metrics">
-      <${Metric} k="歩数(1日平均)" v=${w.steps == null ? '—' : Math.round(w.steps).toLocaleString()} unit="歩" sub=${diff(w.steps, l.steps, '歩')} />
-      <${Metric} k="睡眠(1日平均)" v=${w.sleep == null ? '—' : (w.sleep / 60).toFixed(1)} unit="時間" sub=${diff(w.sleep == null ? null : w.sleep / 60, l.sleep == null ? null : l.sleep / 60, '時間', 1)} />
-      <${Metric} k="体重(平均)" v=${w.weight == null ? '—' : w.weight.toFixed(1)} unit="kg" sub=${diff(w.weight, l.weight, 'kg', 1, false)} />
-      <${Metric} k="筋トレ" v=${w.workouts} unit="回" sub=${html`<span class="d">先週 ${l.workouts}回</span>`} />
+      <${Metric} k="歩数(1日平均)" v=${w.steps} fmt=${(x) => Math.round(x).toLocaleString()} unit="歩" sub=${diff(w.steps, l.steps, '歩')} />
+      <${Metric} k="睡眠(1日平均)" v=${w.sleep} fmt=${(x) => (x / 60).toFixed(1)} unit="時間" sub=${diff(w.sleep == null ? null : w.sleep / 60, l.sleep == null ? null : l.sleep / 60, '時間', 1)} />
+      <${Metric} k="体重(平均)" v=${w.weight} fmt=${(x) => x.toFixed(1)} unit="kg" sub=${diff(w.weight, l.weight, 'kg', 1, false)} />
+      <${Metric} k="筋トレ" v=${w.n ? w.workouts : null} fmt=${(x) => String(Math.round(x))} unit="回" sub=${html`<span class="d">先週 ${l.workouts}回</span>`} />
     </div>
     <${MoodToday} byDay=${byDay} t=${t} toast=${toast} />
     <${Goals} byDay=${byDay} t=${t} toast=${toast} />
     <${WeekStrip} byDay=${byDay} t=${t} day=${day} onPick=${pick} />
     <${Entry} days=${s.days} t=${t} day=${day} setDay=${setDay} toast=${toast} formRef=${formRef} />
     <${Fold} id="health-chart" title="グラフ">
-      <div class="seg kinds" role="group" aria-label="見るもの">${KINDS.map((x) => html`<button key=${x.k} class=${kind === x.k ? 'on' : ''} aria-pressed=${kind === x.k} onClick=${() => setKind(x.k)}>${x.label}</button>`)}</div>
+      <div class="seg kinds" role="group" aria-label="見るもの">${KINDS.map((x) => html`<button type="button" key=${x.k} class=${kind === x.k ? 'on' : ''} aria-pressed=${kind === x.k} onClick=${() => setKind(x.k)}>${x.label}</button>`)}</div>
       ${PeriodBar}
       <${Chart} kind=${kind} period=${period} range=${range} byDay=${byDay} t=${t} onPick=${pick} />
     <//>
@@ -328,7 +337,7 @@ export function HealthTab() {
       <${Insights} days=${s.days} t=${t} />
     <//>
     <${Fold} id="health-recent" open=${false} title="最近の記録" count=${recent.length}>
-      <div class="days">${recent.map((d) => html`<button class="mini" key=${d.day} onClick=${() => pick(d.day)}><span class="grow"><span class="ttl">${dateJa(d.day)}${d.source === 'muse' ? html`<small class="fine" style=${{ display: 'inline', marginLeft: '6px' }}>Muse</small>` : ''}</span>
+      <div class="days">${recent.map((d) => html`<button type="button" class="mini" key=${d.day} onClick=${() => pick(d.day)}><span class="grow"><span class="ttl">${dateJa(d.day)}${d.source === 'muse' ? html`<small class="fine" style=${{ display: 'inline', marginLeft: '6px' }}>Muse</small>` : ''}</span>
         <span class="fine">${[d.steps != null && `${Number(d.steps).toLocaleString()}歩`, d.sleep_min != null && `睡眠${store.fmtSleep(d.sleep_min)}`, d.weight != null && `${d.weight}kg`, (d.workout || d.workout_min) && `筋トレ${d.workout ? ' ' + d.workout : ''}${d.workout_min ? ` ${d.workout_min}分` : ''}`, d.mood && `気分 ${MOOD_JA[d.mood]}`, d.note && `「${d.note}」`].filter(Boolean).join('・') || '—'}</span></span></button>`)}
       ${!recent.length && html`<p class="empty">${s.loading ? '読み込み中…' : 'まだ記録はありません。上から入れてみてください。'}</p>`}</div>
     <//>

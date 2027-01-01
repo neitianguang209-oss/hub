@@ -1,4 +1,4 @@
-// 進捗管理(旧ハブ)の枠: 下のボタンは きょう・リスト・買い物・掃除・設定。健康は「きょう」の下の1行から開く。
+// 進捗管理(旧ハブ)の枠: 下のボタンは きょう・リスト・買い物・掃除・設定。健康・全体・完了したものなどは右上のメニューから開く(v22)。
 // 勉強は「まなび」、エンタメは「みるもの」へ引っ越した
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -11,6 +11,10 @@ import * as healthStore from './health/store.js';
 import { HealthTab, healthExport } from './health/index.js';
 import { Moved } from './moved.js';
 import { Notify } from './notify.js';
+import { NotifyLists } from './todo/manage.js';
+import { Hosts, Radio, Crumbs, confirmBox } from './ui.js';
+import { ghost, go as anim, MS } from './motion.js';
+import { MenuButton } from './menu.js';
 import * as todoStore from './todo/store.js';
 import * as prefs from './prefs.js';
 import * as outbox from './outbox.js';
@@ -49,7 +53,7 @@ const parse = () => {
   let [tab, page = ''] = path.split('/');
   if (tab === 'todo') [tab, page = ''] = (OLD[page] || 'today').split('/');
   if (tab === 'list' && page === 'job') [tab, page] = ['job', ''];
-  if (tab === 'settings' || tab === 'health') return { tab, page: '' };
+  if (['settings', 'notify', 'health', 'overview', 'done', 'cycle', 'lists'].includes(tab)) return { tab, page: '' };
   if (tab === 'study' || tab === 'entame') return { tab: 'moved', page: tab };
   // 指定なしで開いたとき(ホーム画面のアイコン)は「きょう」
   return ['today', 'list', 'job', 'shop', 'clean'].includes(tab) ? { tab, page } : { tab: 'today', page: '' };
@@ -62,7 +66,7 @@ function KeyGate({ onDone }) {
   return html`<div class="card gate">
     <h2>合言葉を入れてください</h2>
     <p class="muted">どのアプリも同じ合言葉です。この端末で1回入れると覚えておきます。</p>
-    <button class="btn primary" onClick=${open}>合言葉を入れる</button>
+    <button type="button" class="btn primary" onClick=${open}>合言葉を入れる</button>
   </div>`;
 }
 
@@ -73,8 +77,7 @@ function Devices() {
   const load = () => window.Aikotoba?.devices('list').then((d) => setList(d.devices || [])).catch((e) => setMsg(e.message === 'bad key' ? '合言葉を入れ直してください' : 'つながりませんでした'));
   useEffect(() => { load(); }, []);
   const remove = async (d) => {
-    if (!confirm(`「${d.label.replace(/^端末:/, '')}」を取り消しますか?
-その端末では、次に開いたときに合言葉が要ります。`)) return;
+    if (!await confirmBox({ title: `「${d.label.replace(/^端末:/, '')}」を取り消しますか?`, text: 'その端末では、次に開いたときに合言葉が要ります。', ok: '取り消す', cancel: 'やめる', danger: true })) return;
     try { await window.Aikotoba.devices('remove', { id: d.id }); load(); } catch { setMsg('取り消せませんでした'); }
   };
   return html`<section class="card"><h3><span class="dot"></span>合言葉で入った端末</h3>
@@ -82,8 +85,8 @@ function Devices() {
     ${msg && html`<p class="warn">${msg}</p>`}
     ${list && html`<ul class="dev-list">${list.map((d) => html`<li key=${d.id}>
       <span>${d.label.replace(/^端末:/, '')}<small class="fine"> ${(d.created_at || '').slice(0, 10)}${d.me ? '・この端末' : ''}</small></span>
-      ${!d.me && html`<button class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
-    <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: '進捗管理' })}>合言葉を入れ直す</button>
+      ${!d.me && html`<button type="button" class="btn small" onClick=${() => remove(d)}>取り消す</button>`}</li>`)}</ul>`}
+    <button type="button" class="btn" onClick=${() => window.Aikotoba?.relogin({ app: '進捗管理' })}>合言葉を入れ直す</button>
   </section>`;
 }
 
@@ -99,19 +102,27 @@ function Settings({ onKey }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   return html`<div class="page">
-    <header class="top"><a class="back" href="#/today">‹ きょう</a><h1>設定</h1></header>
+    <header class="top"><div class="grow"><h1 class="sr">設定</h1><${Crumbs} items=${[['きょう', '#/today']]} here="設定" /></div><${MenuButton} /></header>
     <${BottomBar} />
-    <section class="card"><h3><span class="dot"></span>通知</h3><${Notify} /></section>
-    <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
+    <a class="linkbar" href="#/notify"><span>通知</span><span>オン・オフと入れるリスト ›</span></a>
+    <a class="linkbar" href="#/lists"><span>リストの編集</span><span>足す・しまう・並び ›</span></a>
+    <section class="card"><h3><span class="dot"></span>明るさ</h3><${Radio} label="明るさ" hideLabel=${true} value=${theme} onChange=${pickTheme} options=${THEMES} /></section>
     <${Unsent} />
     <section class="card"><h3><span class="dot"></span>ほかの画面・アプリ</h3>
       ${ALL_TABS.slice(1).map((t) => html`<a class="mini" key=${t.id} href=${t.href || '#/' + t.id}><span class="grow ttl">${t.label}</span></a>`)}
       <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a>
       <a class="mini" href="../futajimaku/"><span class="grow ttl">ふたじまく(映画・ドラマ・アニメ)</span></a>
       <a class="mini" href="#/health"><span class="grow ttl">健康</span></a></section>
-    <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
-    ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
+    <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします(通信なしでも使えます)。</p><button type="button" class="btn" onClick=${download}>JSONで書き出す</button></section>
+    ${getKey() ? html`<${Devices} />` : html`<section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">まだ入っていません。</p><button type="button" class="btn" onClick=${() => { setKey(''); onKey(); }}>合言葉を入れる</button></section>`}
   </div>`;
+}
+
+function NotifyPage() {
+  return html`<div class="page">
+    <header class="top"><div class="grow"><h1 class="sr">通知</h1><${Crumbs} items=${[['きょう', '#/today'], ['設定', '#/settings']]} here="通知" /></div><${MenuButton} /></header>
+    <section class="card"><h3><span class="dot"></span>この端末の通知</h3><${Notify} /></section>
+    <${NotifyLists} /></div>`;
 }
 
 // 下のボタンの並び(全端末共通)。6つ目は入らない
@@ -127,8 +138,8 @@ function BottomBar() {
     prefs.setPref('bottom_tabs', next).catch((e) => setMsg(e.message));
   };
   return html`<section class="card"><h3><span class="dot"></span>下のボタン</h3>
-    <p class="muted">5つまで。外したものも、きょうの画面や下の「ほかのアプリ」から開けます。</p>
-    <div class="chips wrap">${ALL_TABS.map((t) => html`<button key=${t.id} class=${'chip' + (ids.includes(t.id) ? ' on' : '')} aria-pressed=${ids.includes(t.id)} disabled=${t.id === 'today'} onClick=${() => flip(t.id)}>${t.label}</button>`)}</div>
+    <p class="muted">5つまで。外したものも、きょうの画面や下の「ほかの画面・アプリ」から開けます。</p>
+    <div class="chips wrap">${ALL_TABS.map((t) => html`<button type="button" key=${t.id} class=${'chip' + (ids.includes(t.id) ? ' on' : '')} aria-pressed=${ids.includes(t.id)} disabled=${t.id === 'today'} onClick=${() => flip(t.id)}>${t.label}</button>`)}</div>
     ${msg && html`<p class="warn">${msg}</p>`}</section>`;
 }
 
@@ -141,7 +152,7 @@ function Unsent() {
   const send = async () => { setMsg('送っています…'); const n = await outbox.flush(); setMsg(outbox.items().length ? `${n}件送りました。残りはつながったら送ります` : `${n}件送りました`); };
   return html`<section class="card"><h3><span class="dot"></span>未送信 ${q.length}件</h3>
     <p class="muted">電波がないときに押したことが、この端末にたまっています。つながると自動で送ります。</p>
-    <button class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
+    <button type="button" class="btn" onClick=${send}>いま送る</button>${msg && html`<p class="fine">${msg}</p>`}</section>`;
 }
 
 // 「きょう」のしるしとアプリの数字: きょうの見出しの「あと○件」と同じ数え方
@@ -165,19 +176,32 @@ function App() {
   const badge = useBadge();
   const tabs = tabsOf(prefs.usePrefs());
   useEffect(() => {
-    const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    let was = parse().tab;
+    const f = () => {
+      const r = parse();
+      const up = r.tab === 'overview' && was !== 'overview', down = was === 'overview' && ['list', 'job', 'shop', 'clean', 'today'].includes(r.tab);
+      const main = document.querySelector('.main');
+      // Crane Shot: 全体へは引いて、リストへは降りる
+      if (up || down) {
+        ghost(main, up ? [{ transform: 'none', opacity: 1 }, { transform: 'scale(.72)', opacity: 0 }] : [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.3)', opacity: 0 }], MS.crane);
+        anim(main, up ? [{ transform: 'scale(1.14)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'scale(.86)', opacity: 0 }, { transform: 'none', opacity: 1 }], MS.crane);
+      }
+      was = r.tab;
+      setRoute(r); window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
   // 裏でも読み込んでおく(しるしと「きょう」のため)
   useEffect(() => { if (hasKey) { outbox.flush().finally(() => { todoStore.load(); prefs.load(); }); } }, [hasKey]);
-  useEffect(() => { document.documentElement.dataset.tab = route.tab === 'health' || route.tab === 'settings' ? route.tab : 'todo'; }, [route.tab]);
+  useEffect(() => { document.documentElement.dataset.tab = route.tab === 'health' ? 'health' : route.tab === 'settings' || route.tab === 'notify' ? 'settings' : 'todo'; }, [route.tab]);
   // 健康と引っ越し案内は「きょう」の下
-  const on = route.tab === 'health' || route.tab === 'moved' ? 'today'
+  const on = ['health', 'moved', 'overview'].includes(route.tab) ? 'today'
     : route.tab === 'list' ? (route.page === 'make' && tabs.some((t) => t.id === 'make') ? 'make' : 'todo') : route.tab;
   const view = () => {
     if (!hasKey) return html`<${KeyGate} onDone=${() => setHasKey(true)} />`;
     if (route.tab === 'settings') return html`<${Settings} onKey=${() => { setHasKey(false); location.hash = '#/today'; }} />`;
+    if (route.tab === 'notify') return html`<${NotifyPage} />`;
     if (route.tab === 'health') return html`<${HealthTab} />`;
     if (route.tab === 'moved') return html`<${Moved} what=${route.page} />`;
     return html`<${TodoTab} section=${route.tab} page=${route.page} />`;
@@ -192,6 +216,7 @@ function App() {
         <span class="pill"><${Icon} name=${t.icon} /></span>${t.label}
         ${t.id === 'today' && badge > 0 && html`<span class="badge" aria-label=${`今日やること ${badge}件`}>${badge}</span>`}</a>`)}
     </nav>
+    <${Hosts} />
   </div>`;
 }
 
